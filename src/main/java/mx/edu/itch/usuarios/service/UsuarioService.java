@@ -1,0 +1,244 @@
+package mx.edu.itch.usuarios.service;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import lombok.RequiredArgsConstructor;
+import mx.edu.itch.usuarios.client.NotificacionClient;
+import mx.edu.itch.usuarios.client.UsuarioCreadoEvent;
+import mx.edu.itch.usuarios.config.UsuarioAutenticado;
+import mx.edu.itch.usuarios.dto.UsuarioRequestDTO;
+import mx.edu.itch.usuarios.dto.UsuarioResponseDTO;
+import mx.edu.itch.usuarios.entity.EstadoUsuario;
+import mx.edu.itch.usuarios.entity.TipoUsuario;
+import mx.edu.itch.usuarios.entity.Usuario;
+import mx.edu.itch.usuarios.exception.ConflictoException;
+import mx.edu.itch.usuarios.exception.RecursoNoEncontradoException;
+import mx.edu.itch.usuarios.exception.SinPermisoException;
+import mx.edu.itch.usuarios.exception.ValidacionException;
+import mx.edu.itch.usuarios.mapper.UsuarioMapper;
+import mx.edu.itch.usuarios.repository.UsuarioRepository;
+
+/**
+ * Reglas de negocio de los usuarios (contrato, seccion 7).
+ * El controller nunca habla con el repository: siempre pasa por aqui.
+ */
+@Service
+@RequiredArgsConstructor
+public class UsuarioService {
+
+    private final UsuarioRepository usuarioRepository;
+    private final UsuarioMapper usuarioMapper;
+    private final ApplicationEventPublisher eventos;
+    private final NotificacionClient notificacionClient;
+
+    private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
+
+    static final String AVISO_SIN_CORREO =
+            "El correo de bienvenida no fue enviado: el servicio de notificaciones no esta conectado";
+
+    /**
+     * Crea un usuario. Si la persona ya existia pero estaba INACTIVA (mismo email, numero de control o RFC),
+     * no se crea otra fila: se reactiva la que ya tenia con los datos nuevos (nota del proyecto integrador).
+     */
+    @Transactional
+    public UsuarioResponseDTO crear(UsuarioRequestDTO dto) {
+        Usuario nuevo = usuarioMapper.toEntity(dto);
+        validarDocumentoSegunTipo(nuevo);
+
+        Optional<Usuario> inactivo = buscarInactivo(nuevo);
+        if (inactivo.isPresent()) {
+            Usuario usuario = inactivo.get();
+            usuarioMapper.copiarDatos(dto, usuario);
+            validarDuplicados(usuario, usuario.getId());
+            usuario.setEstado(EstadoUsuario.ACTIVO);
+            return avisarCreacion(usuarioRepository.save(usuario));
+        }
+
+        validarDuplicados(nuevo, null);
+        nuevo.setEstado(EstadoUsuario.ACTIVO);
+        return avisarCreacion(usuarioRepository.save(nuevo));
+    }
+
+    /**
+     * Correo de bienvenida: solo se pide si ms-notificaciones esta conectado a Eureka
+     * (se manda cuando termina la transaccion; ver NotificacionClient). La respuesta dice si se mando o no.
+     */
+    private UsuarioResponseDTO avisarCreacion(Usuario guardado) {
+        UsuarioResponseDTO respuesta = usuarioMapper.toResponse(guardado);
+        if (notificacionClient.disponible()) {
+            eventos.publishEvent(new UsuarioCreadoEvent(guardado.getId(), guardado.getNombre()));
+            respuesta.setAvisoCorreo("Se envio un correo de bienvenida a " + guardado.getEmail());
+        } else {
+            log.warn("Correo de bienvenida NO enviado (usuario {}): ms-notificaciones no esta conectado a Eureka",
+                    guardado.getId());
+            respuesta.setAvisoCorreo(AVISO_SIN_CORREO);
+        }
+        return respuesta;
+    }
+
+    @Transactional(readOnly = true)
+    public List<UsuarioResponseDTO> listar(TipoUsuario tipo, EstadoUsuario estado) {
+        List<Usuario> usuarios;
+        if (tipo != null && estado != null) {
+            usuarios = usuarioRepository.findByTipoUsuarioAndEstado(tipo, estado);
+        } else if (tipo != null) {
+            usuarios = usuarioRepository.findByTipoUsuario(tipo);
+        } else if (estado != null) {
+            usuarios = usuarioRepository.findByEstado(estado);
+        } else {
+            usuarios = usuarioRepository.findAll();
+        }
+        return usuarios.stream().map(usuarioMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public UsuarioResponseDTO buscarPorId(Long id) {
+        return usuarioMapper.toResponse(obtener(id));
+    }
+
+    /** Para otros microservicios: los ids que no existen simplemente no vienen en la lista. */
+    @Transactional(readOnly = true)
+    public List<UsuarioResponseDTO> buscarLote(List<Long> ids) {
+        return usuarioRepository.findAllById(ids).stream().map(usuarioMapper::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public UsuarioResponseDTO buscarPorNumeroControl(String numeroControl) {
+        return usuarioRepository.findByNumeroControl(numeroControl.trim())
+                .map(usuarioMapper::toResponse)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "No existe un usuario con numero de control " + numeroControl));
+    }
+
+    /** Solo el dueno del perfil o un ADMINISTRADOR. Solo el ADMINISTRADOR puede cambiar el tipoUsuario. */
+    @Transactional
+    public UsuarioResponseDTO actualizar(Long id, UsuarioRequestDTO dto, UsuarioAutenticado solicitante) {
+        boolean esAdmin = solicitante.esAdministrador();
+        if (!esAdmin && !id.equals(solicitante.usuarioId())) {
+            throw new SinPermisoException("Solo puedes modificar tu propio perfil");
+        }
+
+        Usuario usuario = obtener(id);
+        if (!esAdmin && dto.getTipoUsuario() != usuario.getTipoUsuario()) {
+            throw new SinPermisoException("Solo un administrador puede cambiar el tipo de usuario");
+        }
+        if (dto.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
+            protegerUltimoAdministrador(usuario, "quitarle el rol");
+        }
+
+        usuarioMapper.copiarDatos(dto, usuario);
+        validarDocumentoSegunTipo(usuario);
+        validarDuplicados(usuario, id);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    @Transactional
+    public UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado) {
+        Usuario usuario = obtener(id);
+        if (estado == EstadoUsuario.INACTIVO) {
+            protegerUltimoAdministrador(usuario, "desactivar");
+        }
+        usuario.setEstado(estado);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * Como el root de MySQL: siempre debe quedar al menos un ADMINISTRADOR activo.
+     * Si el usuario es el ultimo, no se deja desactivar ni quitarle el rol (409).
+     */
+    private void protegerUltimoAdministrador(Usuario usuario, String accion) {
+        boolean esAdminActivo = usuario.getTipoUsuario() == TipoUsuario.ADMINISTRADOR
+                && usuario.getEstado() == EstadoUsuario.ACTIVO;
+        if (esAdminActivo
+                && usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO) <= 1) {
+            throw new ConflictoException("No se puede " + accion
+                    + " al ultimo ADMINISTRADOR activo; primero crea o activa otro administrador");
+        }
+    }
+
+    /**
+     * DELETE (ADMINISTRADOR o llave interna): borrado logico, la fila se queda y pasa a INACTIVO (0).
+     * Si la persona se vuelve a registrar, crear() la reactiva.
+     */
+    @Transactional
+    public void desactivar(Long id) {
+        cambiarEstado(id, EstadoUsuario.INACTIVO);
+    }
+
+    private Usuario obtener(Long id) {
+        return usuarioRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe un usuario con id " + id));
+    }
+
+    /** Busca un usuario INACTIVO con el mismo email, numero de control o RFC. */
+    private Optional<Usuario> buscarInactivo(Usuario usuario) {
+        return Stream.of(
+                usuarioRepository.findByEmail(usuario.getEmail()),
+                usuario.getNumeroControl() == null ? Optional.<Usuario>empty()
+                        : usuarioRepository.findByNumeroControl(usuario.getNumeroControl()),
+                usuario.getRfc() == null ? Optional.<Usuario>empty()
+                        : usuarioRepository.findByRfc(usuario.getRfc()))
+                .flatMap(Optional::stream)
+                .filter(u -> u.getEstado() == EstadoUsuario.INACTIVO)
+                .findFirst();
+    }
+
+    /** ESTUDIANTE exige numeroControl; DOCENTE, ADMINISTRADOR y ORGANIZADOR exigen RFC; INVITADO ninguno. */
+    private void validarDocumentoSegunTipo(Usuario usuario) {
+        switch (usuario.getTipoUsuario()) {
+            case ESTUDIANTE -> {
+                if (usuario.getNumeroControl() == null) {
+                    throw new ValidacionException("Un ESTUDIANTE debe tener numeroControl");
+                }
+            }
+            case DOCENTE, ADMINISTRADOR, ORGANIZADOR -> {
+                if (usuario.getRfc() == null) {
+                    throw new ValidacionException("Un " + usuario.getTipoUsuario() + " debe tener RFC");
+                }
+            }
+            case INVITADO -> {
+                // No exige documento
+            }
+        }
+    }
+
+    /** idActual es null al crear; al actualizar, se excluye al mismo usuario de la busqueda. */
+    private void validarDuplicados(Usuario usuario, Long idActual) {
+        String email = usuario.getEmail();
+        String numeroControl = usuario.getNumeroControl();
+        String rfc = usuario.getRfc();
+
+        boolean emailRepetido = idActual == null
+                ? usuarioRepository.existsByEmail(email)
+                : usuarioRepository.existsByEmailAndIdNot(email, idActual);
+        if (emailRepetido) {
+            throw new ConflictoException("Ya existe un usuario con el email " + email);
+        }
+
+        if (numeroControl != null) {
+            boolean repetido = idActual == null
+                    ? usuarioRepository.existsByNumeroControl(numeroControl)
+                    : usuarioRepository.existsByNumeroControlAndIdNot(numeroControl, idActual);
+            if (repetido) {
+                throw new ConflictoException("Ya existe un usuario con el numero de control " + numeroControl);
+            }
+        }
+
+        if (rfc != null) {
+            boolean repetido = idActual == null
+                    ? usuarioRepository.existsByRfc(rfc)
+                    : usuarioRepository.existsByRfcAndIdNot(rfc, idActual);
+            if (repetido) {
+                throw new ConflictoException("Ya existe un usuario con el RFC " + rfc);
+            }
+        }
+    }
+}
