@@ -118,8 +118,9 @@ public class UsuarioController {
      * el usuario pasa a INACTIVO (0) y no se borra la fila.
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        usuarioService.desactivar(id);
+    public ResponseEntity<Void> eliminar(@PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        usuarioService.desactivar(id, solicitante);
         return ResponseEntity.noContent().build();
     }
 }

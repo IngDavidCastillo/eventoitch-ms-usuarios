@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.http.MediaType;
@@ -40,8 +41,12 @@ public class NotificacionClient {
     private final ObjectProvider<DiscoveryClient> discovery;
     private final RestClient restClient;
 
-    public NotificacionClient(ObjectProvider<DiscoveryClient> discovery) {
+    private final boolean alertasActivas;
+
+    public NotificacionClient(ObjectProvider<DiscoveryClient> discovery,
+            @Value("${alertas.seguridad:true}") boolean alertasActivas) {
         this.discovery = discovery;
+        this.alertasActivas = alertasActivas;
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(Duration.ofSeconds(3));
         fabrica.setReadTimeout(Duration.ofSeconds(5));
@@ -70,6 +75,42 @@ public class NotificacionClient {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void alCrearUsuario(UsuarioCreadoEvent evento) {
         CompletableFuture.runAsync(() -> enviarBienvenida(evento.usuarioId(), evento.nombre()));
+    }
+
+    /**
+     * Alertas de seguridad 3 y 6 (rol o estado cambiado, nuevo administrador).
+     * Tambien despues de guardar, en otro hilo; si falla, el cambio NO falla. ALERTAS_SEGURIDAD=false las apaga.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void alAlertar(AlertaUsuarioEvent evento) {
+        if (!alertasActivas) {
+            return;
+        }
+        CompletableFuture.runAsync(() -> enviar(evento.usuarioId(), evento.titulo(), evento.mensaje()));
+    }
+
+    private void enviar(Long usuarioId, String titulo, String mensaje) {
+        Optional<ServiceInstance> destino = instancia();
+        if (destino.isEmpty()) {
+            log.warn("Alerta \"{}\" NO enviada (usuario {}): {} no esta registrado en Eureka", titulo, usuarioId,
+                    SERVICIO);
+            return;
+        }
+        URI url = destino.get().getUri().resolve("/api/notificaciones");
+        NotificacionRequestDTO solicitud = NotificacionRequestDTO.builder()
+                .usuarioId(usuarioId)
+                .titulo(titulo)
+                .mensaje(mensaje)
+                .tipoNotificacion("EMAIL")
+                .build();
+        try {
+            restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON).body(solicitud).retrieve()
+                    .toBodilessEntity();
+            log.info("Alerta \"{}\" enviada a {} para el usuario {}", titulo, SERVICIO, usuarioId);
+        } catch (Exception e) {
+            log.warn("Alerta \"{}\" NO enviada (usuario {}): {} respondio con error: {}", titulo, usuarioId, SERVICIO,
+                    e.getMessage());
+        }
     }
 
     private void enviarBienvenida(Long usuarioId, String nombre) {

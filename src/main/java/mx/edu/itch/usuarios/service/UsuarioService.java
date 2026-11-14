@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
+import mx.edu.itch.usuarios.client.AlertaUsuarioEvent;
 import mx.edu.itch.usuarios.client.NotificacionClient;
 import mx.edu.itch.usuarios.client.UsuarioCreadoEvent;
 import mx.edu.itch.usuarios.config.UsuarioAutenticado;
@@ -134,21 +135,68 @@ public class UsuarioService {
             protegerUltimoAdministrador(usuario, "quitarle el rol");
         }
 
+        TipoUsuario tipoAnterior = usuario.getTipoUsuario();
         usuarioMapper.copiarDatos(dto, usuario);
         validarDocumentoSegunTipo(usuario);
         validarDuplicados(usuario, id);
-        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+
+        if (tipoAnterior != guardado.getTipoUsuario()) {
+            // Alerta 3: al usuario afectado
+            alertar(guardado.getId(), "Alerta de seguridad: tu tipo de usuario cambio",
+                    "Hola " + guardado.getNombre() + ",\n\nUn administrador cambio tu tipo de usuario en EventoITCH de "
+                            + tipoAnterior + " a " + guardado.getTipoUsuario() + ".\n"
+                            + "El cambio se aplica la proxima vez que inicies sesion." + FIRMA);
+            if (guardado.getTipoUsuario() == TipoUsuario.ADMINISTRADOR) {
+                avisarNuevoAdministrador(guardado, solicitante.usuarioId()); // alerta 6
+            }
+        }
+        return usuarioMapper.toResponse(guardado);
     }
 
     @Transactional
     public UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado) {
+        return cambiarEstado(id, estado, true);
+    }
+
+    /** avisar=false cuando lo pide ms-autenticacion para compensar un registro que fallo (no es un cambio real). */
+    private UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado, boolean avisar) {
         Usuario usuario = obtener(id);
         if (estado == EstadoUsuario.INACTIVO) {
             protegerUltimoAdministrador(usuario, "desactivar");
         }
+        EstadoUsuario anterior = usuario.getEstado();
         usuario.setEstado(estado);
-        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+        Usuario guardado = usuarioRepository.save(usuario);
+        if (avisar && anterior != estado) {
+            // Alerta 3: al usuario afectado
+            String texto = estado == EstadoUsuario.INACTIVO
+                    ? "Un administrador desactivo tu cuenta de EventoITCH. Ya no podras iniciar sesion."
+                    : "Un administrador volvio a activar tu cuenta de EventoITCH. Ya puedes iniciar sesion.";
+            alertar(guardado.getId(), "Alerta de seguridad: tu cuenta fue "
+                    + (estado == EstadoUsuario.INACTIVO ? "desactivada" : "activada"),
+                    "Hola " + guardado.getNombre() + ",\n\n" + texto + FIRMA);
+        }
+        return usuarioMapper.toResponse(guardado);
     }
+
+    /** Alerta 6: a los demas ADMINISTRADOR activos. */
+    private void avisarNuevoAdministrador(Usuario nuevo, Long cambiadoPor) {
+        String mensaje = "Ahora " + nuevo.getNombre() + " " + nuevo.getApellidos() + " (usuario " + nuevo.getId()
+                + ") es ADMINISTRADOR de EventoITCH.\n"
+                + (cambiadoPor != null ? "El cambio lo hizo el usuario " + cambiadoPor + ".\n" : "")
+                + "\nSi nadie del equipo lo autorizo, revisalo en la seccion Usuarios.\n\nEquipo EventoITCH";
+        usuarioRepository.findByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO).stream()
+                .filter(admin -> !admin.getId().equals(nuevo.getId()))
+                .forEach(admin -> alertar(admin.getId(), "Alerta de seguridad: nuevo administrador", mensaje));
+    }
+
+    private void alertar(Long usuarioId, String titulo, String mensaje) {
+        eventos.publishEvent(new AlertaUsuarioEvent(usuarioId, titulo, mensaje));
+    }
+
+    private static final String FIRMA =
+            "\n\nSi no reconoces este cambio, contacta al administrador.\n\nEquipo EventoITCH";
 
     /**
      * Como el root de MySQL: siempre debe quedar al menos un ADMINISTRADOR activo.
@@ -169,8 +217,10 @@ public class UsuarioService {
      * Si la persona se vuelve a registrar, crear() la reactiva.
      */
     @Transactional
-    public void desactivar(Long id) {
-        cambiarEstado(id, EstadoUsuario.INACTIVO);
+    public void desactivar(Long id, UsuarioAutenticado solicitante) {
+        // Si lo pide ms-autenticacion con la llave interna es la compensacion de un registro fallido: no se avisa
+        boolean avisar = solicitante == null || !solicitante.esInterno();
+        cambiarEstado(id, EstadoUsuario.INACTIVO, avisar);
     }
 
     private Usuario obtener(Long id) {
