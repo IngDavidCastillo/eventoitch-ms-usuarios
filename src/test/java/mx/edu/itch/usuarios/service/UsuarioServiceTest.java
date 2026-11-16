@@ -1,0 +1,255 @@
+package mx.edu.itch.usuarios.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import mx.edu.itch.usuarios.client.AlertaUsuarioEvent;
+import mx.edu.itch.usuarios.client.NotificacionClient;
+import mx.edu.itch.usuarios.config.UsuarioAutenticado;
+import mx.edu.itch.usuarios.dto.UsuarioRequestDTO;
+import mx.edu.itch.usuarios.dto.UsuarioResponseDTO;
+import mx.edu.itch.usuarios.entity.EstadoUsuario;
+import mx.edu.itch.usuarios.entity.TipoUsuario;
+import mx.edu.itch.usuarios.entity.Usuario;
+import mx.edu.itch.usuarios.exception.ConflictoException;
+import mx.edu.itch.usuarios.exception.SinPermisoException;
+import mx.edu.itch.usuarios.exception.ValidacionException;
+import mx.edu.itch.usuarios.mapper.UsuarioMapper;
+import mx.edu.itch.usuarios.repository.UsuarioRepository;
+
+/**
+ * Reglas de negocio de ms-usuarios (contrato, seccion 7).
+ * Prueba unitaria: sin base de datos ni otros microservicios (todo con Mockito).
+ */
+@ExtendWith(MockitoExtension.class)
+class UsuarioServiceTest {
+
+    static final UsuarioAutenticado ADMIN = new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR");
+    static final UsuarioAutenticado ANA = new UsuarioAutenticado(15L, "20520123", "ESTUDIANTE");
+
+    @Mock
+    UsuarioRepository usuarioRepository;
+    @Mock
+    ApplicationEventPublisher eventos;
+    @Mock
+    NotificacionClient notificacionClient;
+
+    UsuarioService service;
+
+    @BeforeEach
+    void preparar() {
+        service = new UsuarioService(usuarioRepository, new UsuarioMapper(), eventos, notificacionClient);
+        // save devuelve lo mismo que recibe; si no trae id (nuevo), le pone uno
+        lenient().when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            if (u.getId() == null) {
+                u.setId(99L);
+            }
+            return u;
+        });
+    }
+
+    private UsuarioRequestDTO dto(TipoUsuario tipo, String numeroControl, String rfc, String email) {
+        UsuarioRequestDTO d = new UsuarioRequestDTO();
+        d.setNombre("Ana");
+        d.setApellidos("Torres Bello");
+        d.setTipoUsuario(tipo);
+        d.setNumeroControl(numeroControl);
+        d.setRfc(rfc);
+        d.setEmail(email);
+        return d;
+    }
+
+    private Usuario usuario(Long id, TipoUsuario tipo, EstadoUsuario estado) {
+        Usuario u = new Usuario();
+        u.setId(id);
+        u.setNombre("Ana");
+        u.setApellidos("Torres Bello");
+        u.setEmail("ana@ejemplo.test");
+        u.setTipoUsuario(tipo);
+        u.setNumeroControl(tipo == TipoUsuario.ESTUDIANTE ? "20520123" : null);
+        u.setRfc(tipo == TipoUsuario.ESTUDIANTE || tipo == TipoUsuario.INVITADO ? null : "TOBA800101AAA");
+        u.setEstado(estado);
+        return u;
+    }
+
+    // ---------- Crear ----------
+
+    @Test
+    void crearEstudianteQuedaActivo() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+
+        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+
+        assertThat(r.getId()).isEqualTo(99L);
+        assertThat(r.getEstado()).isEqualTo(EstadoUsuario.ACTIVO);
+    }
+
+    @Test
+    void estudianteSinNumeroDeControlEs400() {
+        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.ESTUDIANTE, null, null, "ana@ejemplo.test")))
+                .isInstanceOf(ValidacionException.class)
+                .hasMessageContaining("numeroControl");
+    }
+
+    @Test
+    void docenteSinRfcEs400() {
+        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.DOCENTE, null, null, "doc@ejemplo.test")))
+                .isInstanceOf(ValidacionException.class)
+                .hasMessageContaining("RFC");
+    }
+
+    @Test
+    void invitadoNoExigeDocumento() {
+        when(usuarioRepository.findByEmail("inv@ejemplo.test")).thenReturn(Optional.empty());
+
+        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.INVITADO, null, null, "inv@ejemplo.test"));
+
+        assertThat(r.getTipoUsuario()).isEqualTo(TipoUsuario.INVITADO);
+    }
+
+    @Test
+    void emailRepetidoEs409() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+        when(usuarioRepository.existsByEmail("ana@ejemplo.test")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test")))
+                .isInstanceOf(ConflictoException.class)
+                .hasMessageContaining("email");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void siEstabaInactivoSeReactivaLaMismaFila() {
+        Usuario inactivo = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.INACTIVO);
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.of(inactivo));
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.of(inactivo));
+
+        UsuarioRequestDTO nuevo = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
+        nuevo.setTelefono("7470000000");
+        UsuarioResponseDTO r = service.crear(nuevo);
+
+        assertThat(r.getId()).isEqualTo(15L); // mismo id, no se crea otra fila
+        assertThat(r.getEstado()).isEqualTo(EstadoUsuario.ACTIVO);
+        assertThat(r.getTelefono()).isEqualTo("7470000000"); // con los datos nuevos
+    }
+
+    // ---------- Actualizar ----------
+
+    @Test
+    void nadieModificaElPerfilDeOtro() {
+        assertThatThrownBy(() -> service.actualizar(20L, dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"), ANA))
+                .isInstanceOf(SinPermisoException.class);
+    }
+
+    @Test
+    void elDuenoNoPuedeCambiarseElTipo() {
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO)));
+
+        assertThatThrownBy(() -> service.actualizar(15L, dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ANA))
+                .isInstanceOf(SinPermisoException.class)
+                .hasMessageContaining("tipo de usuario");
+    }
+
+    @Test
+    void cambiarTipoMandaAlertaAlUsuario() {
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO)));
+
+        service.actualizar(15L, dto(TipoUsuario.ORGANIZADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN);
+
+        ArgumentCaptor<AlertaUsuarioEvent> alerta = ArgumentCaptor.forClass(AlertaUsuarioEvent.class);
+        verify(eventos).publishEvent(alerta.capture());
+        assertThat(alerta.getValue().usuarioId()).isEqualTo(15L);
+        assertThat(alerta.getValue().mensaje()).contains("ESTUDIANTE").contains("ORGANIZADOR");
+    }
+
+    @Test
+    void hacerloAdministradorAvisaALosDemasAdministradores() {
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO)));
+        when(usuarioRepository.findByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO))
+                .thenReturn(List.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO),
+                        usuario(15L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+
+        service.actualizar(15L, dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN);
+
+        ArgumentCaptor<AlertaUsuarioEvent> alertas = ArgumentCaptor.forClass(AlertaUsuarioEvent.class);
+        verify(eventos, times(2)).publishEvent(alertas.capture());
+        // 1) al usuario que cambio de tipo, 2) al otro administrador (no a si mismo)
+        assertThat(alertas.getAllValues()).extracting(AlertaUsuarioEvent::usuarioId).containsExactly(15L, 5L);
+    }
+
+    // ---------- Ultimo administrador ----------
+
+    @Test
+    void noSePuedeDesactivarAlUltimoAdministrador() {
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+        when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.cambiarEstado(5L, EstadoUsuario.INACTIVO))
+                .isInstanceOf(ConflictoException.class)
+                .hasMessageContaining("ultimo ADMINISTRADOR");
+    }
+
+    @Test
+    void conOtroAdministradorSiSePuedeDesactivar() {
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+        when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(2L);
+
+        assertThat(service.cambiarEstado(5L, EstadoUsuario.INACTIVO).getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
+    }
+
+    @Test
+    void noSeLePuedeQuitarElRolAlUltimoAdministrador() {
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+        when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.actualizar(5L, dto(TipoUsuario.DOCENTE, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN))
+                .isInstanceOf(ConflictoException.class);
+    }
+
+    // ---------- Borrado logico ----------
+
+    @Test
+    void deleteSoloDesactivaYAvisa() {
+        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
+
+        service.desactivar(15L, ADMIN);
+
+        assertThat(ana.getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
+        verify(usuarioRepository, never()).deleteById(anyLong());
+        verify(eventos).publishEvent(any(AlertaUsuarioEvent.class));
+    }
+
+    @Test
+    void laCompensacionDelRegistroNoMandaCorreo() {
+        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
+
+        service.desactivar(15L, UsuarioAutenticado.servicioInterno());
+
+        assertThat(ana.getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
+        verify(eventos, never()).publishEvent(any(AlertaUsuarioEvent.class));
+        verify(notificacionClient, never()).disponible();
+    }
+}
