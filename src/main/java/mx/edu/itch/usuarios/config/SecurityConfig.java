@@ -48,6 +48,8 @@ public class SecurityConfig {
                 .accessDeniedHandler(sinPermiso()))
             .authorizeHttpRequests(auth -> auth
                 // Publico
+                // Swagger (documentacion de la API): publico; se apaga con SWAGGER_HABILITADO=false
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                 // Ver la foto de perfil: publico, porque <img src> no puede mandar el token
                 .requestMatchers(HttpMethod.GET, "/api/v1/usuarios/*/foto").permitAll()
