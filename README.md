@@ -34,12 +34,17 @@ Microservicio de **EventoITCH** que guarda el perfil de cada persona del sistema
 | `INTERNAL_API_KEY` | (secreto) | Llave que usa `ms-autenticacion` en `X-Api-Key-Interna` |
 | `EUREKA_ENABLED` | `true` | Registrarse en Eureka (por defecto `false`) |
 | `EUREKA_URL` | `https://eureka-eventoitch.onrender.com/eureka` | URL del servidor Eureka |
+| `EUREKA_PREFER_IP` | `true` | Registrarse en Eureka con la IP (se elige sola la de Wi-Fi o Ethernet; se ignoran VirtualBox, Hyper-V, WSL, Bluetooth). En la nube `false` |
 | `FOTOS_CARPETA` | `C:/EventoITCH/fotos` | Carpeta donde se guardan las fotos de perfil |
 | `ALERTAS_SEGURIDAD` | `true` | Mandar los correos de seguridad a `ms-notificaciones` (`false` los apaga) |
+| `AUTH_URL` | `http://localhost:8082` | URL de ms-autenticacion (para revisar que la sesión siga activa) |
+| `AUTH_VALIDAR_SESION` | `true` | `false` solo revisa firma y expiración del token |
 
 ## Endpoints
 
-Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-autenticacion` puede usar `X-Api-Key-Interna` en su lugar.
+Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health` y ver la foto. `ms-autenticacion` puede usar `X-Api-Key-Interna` en su lugar.
+
+**Sesión:** en cada petición con token, ms-usuarios le pregunta a ms-autenticacion (`GET /api/v1/auth/validar`) si la sesión sigue activa. Un token de una sesión cerrada (logout, inactividad o login en otro lado) recibe **401** con el motivo. Por eso hay que arrancar ms-autenticacion junto con este servicio.
 
 | Método | Ruta | Quién puede | Respuesta |
 | --- | --- | --- | --- |
@@ -91,6 +96,10 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
   "detalles": []
 }
 ```
+
+## Documentación (Swagger)
+
+Con el servicio corriendo, abre **http://localhost:8081/swagger-ui.html**: ahí están todas las rutas, los DTOs y los códigos de respuesta. Para probar una ruta protegida, da clic en **Authorize** y pega el token de `POST /api/v1/auth/login` (sin la palabra `Bearer`). El JSON de la API está en `/v3/api-docs`. `SWAGGER_HABILITADO=false` lo apaga.
 
 ## Pruebas
 

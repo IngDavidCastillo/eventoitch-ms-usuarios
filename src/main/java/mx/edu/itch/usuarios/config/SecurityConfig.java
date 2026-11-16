@@ -20,6 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import mx.edu.itch.usuarios.client.AuthClient;
 import mx.edu.itch.usuarios.dto.ErrorResponseDTO;
 
 /**
@@ -34,8 +35,9 @@ public class SecurityConfig {
     private static final String INTERNO = UsuarioAutenticado.ROL_INTERNO;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService,
-            @Value("${internal.api-key}") String llaveInterna) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, AuthClient authClient,
+            @Value("${internal.api-key}") String llaveInterna,
+            @Value("${auth.validar-sesion:true}") boolean validarSesion) throws Exception {
 
         http
             .cors(Customizer.withDefaults()) // usa el CorsConfigurationSource de CorsConfig
@@ -48,6 +50,8 @@ public class SecurityConfig {
                 .accessDeniedHandler(sinPermiso()))
             .authorizeHttpRequests(auth -> auth
                 // Publico
+                // Swagger (documentacion de la API): publico; se apaga con SWAGGER_HABILITADO=false
+                .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                 // Ver la foto de perfil: publico, porque <img src> no puede mandar el token
                 .requestMatchers(HttpMethod.GET, "/api/v1/usuarios/*/foto").permitAll()
@@ -63,7 +67,8 @@ public class SecurityConfig {
                 // (en el PUT y en la foto, el service revisa que sea el dueno o ADMINISTRADOR)
                 .anyRequest().authenticated())
             .addFilterBefore(new ApiKeyInternaFilter(llaveInterna), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthFilter(jwtService, validarSesion ? authClient : null),
+                    UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
