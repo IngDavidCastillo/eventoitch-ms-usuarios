@@ -100,7 +100,7 @@ public class NotificacionClient {
         NotificacionRequestDTO solicitud = NotificacionRequestDTO.builder()
                 .usuarioId(usuarioId)
                 .titulo(titulo)
-                .mensaje(mensaje)
+                .mensaje(CorreoHtml.desdeTexto(mensaje)) // ms-notificaciones lo manda como HTML
                 .tipoNotificacion("EMAIL")
                 .build();
         try {
@@ -123,8 +123,10 @@ public class NotificacionClient {
         NotificacionRequestDTO solicitud = NotificacionRequestDTO.builder()
                 .usuarioId(usuarioId)
                 .titulo("¡Bienvenido a EventoITCH!")
-                .mensaje("Hola " + nombre + ",\n\nTu cuenta ha sido creada exitosamente en la plataforma EventoITCH. "
-                        + "Ya puedes inscribirte a eventos y consultar la agenda.\n\nSaludos,\nEquipo EventoITCH")
+                // ms-notificaciones lo manda como HTML (el nombre va escapado)
+                .mensaje(CorreoHtml.desdeTexto("Hola " + nombre + ",\n\nTu cuenta ha sido creada exitosamente en la "
+                        + "plataforma EventoITCH. Ya puedes inscribirte a eventos y consultar la agenda.\n\n"
+                        + "Saludos,\nEquipo EventoITCH"))
                 .tipoNotificacion("EMAIL")
                 .build();
         try {

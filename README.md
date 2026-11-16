@@ -8,6 +8,8 @@ Microservicio de **EventoITCH** que guarda el perfil de cada persona del sistema
 
 ## Cómo correrlo en local
 
+> **Llaves:** el micro no arranca si `JWT_SECRET` es débil (menos de 32 caracteres, muy repetitiva o un texto de ejemplo como el de arriba) o si `INTERNAL_API_KEY` tiene menos de 16 caracteres o es igual a `JWT_SECRET`. Genera una al azar en PowerShell con `[Convert]::ToBase64String((1..48 | % { Get-Random -Max 256 }))`.
+
 1. Tener MySQL 8 corriendo. La base `db_usuarios` se crea sola la primera vez (`createDatabaseIfNotExist=true`).
 2. Crear `src/main/resources/application-local.properties` (no se sube a GitHub):
 

@@ -1,0 +1,42 @@
+# Dependabot: revisa cada lunes si hay versiones nuevas de las dependencias y abre un PR hacia develop.
+# Solo versiones menores y parches (los saltos de version mayor, como Spring Boot 4 -> 5, se hacen a mano).
+# Las alertas de seguridad (Dependabot security updates) se activan en GitHub: Settings > Code security.
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "America/Mexico_City"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Todo lo de Spring en un solo PR, para que se actualice junto
+      spring:
+        patterns:
+          - "org.springframework*"
+          - "io.micrometer*"
+      demas:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "org.springframework*"
+          - "io.micrometer*"
+
+  # Las acciones de GitHub que usa el workflow de pruebas (checkout, setup-java...)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "fix"
+      include: "scope"
