@@ -34,6 +34,7 @@ Microservicio de **EventoITCH** que guarda el perfil de cada persona del sistema
 | `INTERNAL_API_KEY` | (secreto) | Llave que usa `ms-autenticacion` en `X-Api-Key-Interna` |
 | `EUREKA_ENABLED` | `true` | Registrarse en Eureka (por defecto `false`) |
 | `EUREKA_URL` | `https://eureka-eventoitch.onrender.com/eureka` | URL del servidor Eureka |
+| `EUREKA_PREFER_IP` | `true` | Registrarse en Eureka con la IP (se elige sola la de Wi-Fi o Ethernet; se ignoran VirtualBox, Hyper-V, WSL, Bluetooth). En la nube `false` |
 | `FOTOS_CARPETA` | `C:/EventoITCH/fotos` | Carpeta donde se guardan las fotos de perfil |
 | `ALERTAS_SEGURIDAD` | `true` | Mandar los correos de seguridad a `ms-notificaciones` (`false` los apaga) |
 
