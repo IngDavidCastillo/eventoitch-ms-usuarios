@@ -45,6 +45,8 @@ public class UsuarioService {
     static final String AVISO_SIN_CORREO =
             "El correo de bienvenida no fue enviado: el servicio de notificaciones no esta conectado";
 
+    static final String AVISO_CORREO_PEDIDO = "Se pidio el correo de bienvenida para ";
+
     /**
      * Crea un usuario. Si la persona ya existia pero estaba INACTIVA (mismo email, numero de control o RFC),
      * no se crea otra fila: se reactiva la que ya tenia con los datos nuevos (nota del proyecto integrador).
@@ -69,14 +71,16 @@ public class UsuarioService {
     }
 
     /**
-     * Correo de bienvenida: solo se pide si ms-notificaciones esta conectado a Eureka
-     * (se manda cuando termina la transaccion; ver NotificacionClient). La respuesta dice si se mando o no.
+     * Correo de bienvenida: solo se pide si ms-notificaciones esta conectado a Eureka.
+     * El envio de verdad ocurre DESPUES de responder (al terminar la transaccion y en otro hilo, ver
+     * NotificacionClient), asi que aqui no sabemos si llego: el aviso dice "se pidio", no "se envio".
+     * Si al final falla, queda en el log de ms-usuarios ("Correo de bienvenida NO enviado").
      */
     private UsuarioResponseDTO avisarCreacion(Usuario guardado) {
         UsuarioResponseDTO respuesta = usuarioMapper.toResponse(guardado);
         if (notificacionClient.disponible()) {
             eventos.publishEvent(new UsuarioCreadoEvent(guardado.getId(), guardado.getNombre()));
-            respuesta.setAvisoCorreo("Se envio un correo de bienvenida a " + guardado.getEmail());
+            respuesta.setAvisoCorreo(AVISO_CORREO_PEDIDO + guardado.getEmail() + "; puede tardar unos minutos en llegar");
         } else {
             log.warn("Correo de bienvenida NO enviado (usuario {}): ms-notificaciones no esta conectado a Eureka",
                     guardado.getId());
