@@ -105,6 +105,29 @@ class UsuarioServiceTest {
     }
 
     @Test
+    void conNotificacionesConectadoElAvisoDiceQueSePidioNoQueLlego() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+        when(notificacionClient.disponible()).thenReturn(true);
+
+        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+
+        assertThat(r.getAvisoCorreo())
+                .isEqualTo("Se pidio el correo de bienvenida para ana@ejemplo.test; puede tardar unos minutos en llegar")
+                .doesNotContain("Se envio");
+    }
+
+    @Test
+    void sinNotificacionesElAvisoDiceQueNoSeEnvio() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+
+        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+
+        assertThat(r.getAvisoCorreo()).contains("no fue enviado");
+    }
+
+    @Test
     void estudianteSinNumeroDeControlEs400() {
         assertThatThrownBy(() -> service.crear(dto(TipoUsuario.ESTUDIANTE, null, null, "ana@ejemplo.test")))
                 .isInstanceOf(ValidacionException.class)
