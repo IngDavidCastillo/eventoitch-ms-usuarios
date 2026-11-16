@@ -1,0 +1,73 @@
+# Corre las pruebas (mvn test) en cada push a main/develop y en cada PR.
+# Usa un MySQL 8 de prueba que vive solo mientras corre el job, y llaves al azar
+# generadas en cada corrida: no hay ninguna contrasena ni llave real en este archivo.
+name: Pruebas
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: db_usuarios
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_URL: jdbc:mysql://127.0.0.1:3306/db_usuarios
+      DB_USERNAME: root
+      DB_PASSWORD: ""
+      EUREKA_ENABLED: "false"
+      ALERTAS_SEGURIDAD: "false"
+      FOTOS_CARPETA: /tmp/eventoitch-fotos
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Llaves al azar solo para esta corrida (RevisionLlaves no deja arrancar con llaves debiles)
+      - name: Generar llaves de prueba
+        run: |
+          JWT=$(openssl rand -base64 48)
+          API=$(openssl rand -base64 24)
+          echo "::add-mask::$JWT"
+          echo "::add-mask::$API"
+          echo "JWT_SECRET=$JWT" >> "$GITHUB_ENV"
+          echo "INTERNAL_API_KEY=$API" >> "$GITHUB_ENV"
+
+      - name: Pruebas
+        run: |
+          # mvnw esta guardado con fin de linea de Windows (CRLF); en Linux hay que quitarlo
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+          ./mvnw -B -ntp test
+
+      - name: Reporte de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-pruebas
+          path: target/surefire-reports/
+          if-no-files-found: ignore
