@@ -34,6 +34,8 @@ Microservicio de **EventoITCH** que guarda el perfil de cada persona del sistema
 | `INTERNAL_API_KEY` | (secreto) | Llave que usa `ms-autenticacion` en `X-Api-Key-Interna` |
 | `EUREKA_ENABLED` | `true` | Registrarse en Eureka (por defecto `false`) |
 | `EUREKA_URL` | `https://eureka-eventoitch.onrender.com/eureka` | URL del servidor Eureka |
+| `FOTOS_CARPETA` | `C:/EventoITCH/fotos` | Carpeta donde se guardan las fotos de perfil |
+| `ALERTAS_SEGURIDAD` | `true` | Mandar los correos de seguridad a `ms-notificaciones` (`false` los apaga) |
 
 ## Endpoints
 
@@ -49,6 +51,9 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
 | PUT | `/api/v1/usuarios/{id}` | El dueño del perfil o ADMINISTRADOR | 200 + usuario |
 | PATCH | `/api/v1/usuarios/{id}/estado` | ADMINISTRADOR | 200 + usuario |
 | DELETE | `/api/v1/usuarios/{id}` | ADMINISTRADOR o llave interna (desactiva, estado 0) | 204 |
+| PUT | `/api/v1/usuarios/{id}/foto` | El dueño del perfil o ADMINISTRADOR (`multipart/form-data`, campo `foto`) | 200 + usuario; 400 si no es JPG, PNG o WEBP o pesa más de 2 MB |
+| GET | `/api/v1/usuarios/{id}/foto` | Público (para usarla en `<img>`) | 200 + imagen, o 404 si no tiene |
+| DELETE | `/api/v1/usuarios/{id}/foto` | El dueño del perfil o ADMINISTRADOR | 200 + usuario con `fotografiaUrl: null` |
 
 ### Reglas de negocio
 
@@ -58,6 +63,8 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
 - Si un usuario `INACTIVO` se vuelve a registrar (mismo email, número de control o RFC), se reactiva la misma fila con los datos nuevos.
 - Solo un ADMINISTRADOR puede cambiar el `tipoUsuario` en el `PUT`.
 - Siempre queda al menos un ADMINISTRADOR activo: al último no se le puede desactivar (`DELETE` o `PATCH`) ni quitar el rol (`PUT`); responde 409. El primero lo crea `ms-autenticacion` al arrancar.
+- **Foto de perfil:** se guarda en disco en `FOTOS_CARPETA` como `{id}.jpg`, `{id}.png` o `{id}.webp`; en la base solo va la ruta. El tipo se revisa por el contenido del archivo, no por su nombre.
+- **Correos:** al crear una cuenta se manda el correo de bienvenida a `ms-notificaciones` (buscado en Eureka). También se avisa por correo cuando un administrador **cambia el tipo de usuario**, **desactiva** o **activa** una cuenta, y a los demás administradores cuando alguien pasa a ser **ADMINISTRADOR**. Se mandan después de guardar y en segundo plano: si `ms-notificaciones` falla, el cambio no falla. La desactivación por compensación del registro (llave interna) no manda correo.
 
 ### Ejemplo: crear usuario
 
@@ -84,6 +91,11 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
   "detalles": []
 }
 ```
+
+## Pruebas
+
+- **Unitarias:** `mvnw test`. Prueban las reglas de negocio de `UsuarioService`: documento según el tipo, email repetido, reactivación, permisos al actualizar, último administrador, borrado lógico y alertas.
+- **Postman:** `postman/EventoITCH - ms-usuarios.postman_collection.json`. Impórtala, escribe la contraseña del ADMIN en la variable `password` (columna *Current value*, nunca en el archivo) y corre la colección completa con **Run collection** (necesita `ms-autenticacion` para el login). Prueba crear, duplicados (409), validaciones (400), consultas, lote, actualizar, estado y borrado lógico. Cada corrida crea un usuario de prueba con un sufijo al azar y al final lo desactiva. La subida de foto se prueba a mano (Body › form-data, campo `foto` de tipo File).
 
 ## URL pública
 
