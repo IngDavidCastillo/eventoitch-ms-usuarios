@@ -20,6 +20,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import mx.edu.itch.usuarios.client.AuthClient;
 import mx.edu.itch.usuarios.dto.ErrorResponseDTO;
 
 /**
@@ -34,8 +35,9 @@ public class SecurityConfig {
     private static final String INTERNO = UsuarioAutenticado.ROL_INTERNO;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService,
-            @Value("${internal.api-key}") String llaveInterna) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, AuthClient authClient,
+            @Value("${internal.api-key}") String llaveInterna,
+            @Value("${auth.validar-sesion:true}") boolean validarSesion) throws Exception {
 
         http
             .cors(Customizer.withDefaults()) // usa el CorsConfigurationSource de CorsConfig
@@ -63,7 +65,8 @@ public class SecurityConfig {
                 // (en el PUT y en la foto, el service revisa que sea el dueno o ADMINISTRADOR)
                 .anyRequest().authenticated())
             .addFilterBefore(new ApiKeyInternaFilter(llaveInterna), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthFilter(jwtService, validarSesion ? authClient : null),
+                    UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

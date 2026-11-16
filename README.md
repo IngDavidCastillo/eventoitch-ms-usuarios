@@ -36,10 +36,14 @@ Microservicio de **EventoITCH** que guarda el perfil de cada persona del sistema
 | `EUREKA_URL` | `https://eureka-eventoitch.onrender.com/eureka` | URL del servidor Eureka |
 | `FOTOS_CARPETA` | `C:/EventoITCH/fotos` | Carpeta donde se guardan las fotos de perfil |
 | `ALERTAS_SEGURIDAD` | `true` | Mandar los correos de seguridad a `ms-notificaciones` (`false` los apaga) |
+| `AUTH_URL` | `http://localhost:8082` | URL de ms-autenticacion (para revisar que la sesión siga activa) |
+| `AUTH_VALIDAR_SESION` | `true` | `false` solo revisa firma y expiración del token |
 
 ## Endpoints
 
-Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-autenticacion` puede usar `X-Api-Key-Interna` en su lugar.
+Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health` y ver la foto. `ms-autenticacion` puede usar `X-Api-Key-Interna` en su lugar.
+
+**Sesión:** en cada petición con token, ms-usuarios le pregunta a ms-autenticacion (`GET /api/v1/auth/validar`) si la sesión sigue activa. Un token de una sesión cerrada (logout, inactividad o login en otro lado) recibe **401** con el motivo. Por eso hay que arrancar ms-autenticacion junto con este servicio.
 
 | Método | Ruta | Quién puede | Respuesta |
 | --- | --- | --- | --- |
