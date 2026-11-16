@@ -147,10 +147,10 @@ public class UsuarioService {
 
         if (tipoAnterior != guardado.getTipoUsuario()) {
             // Alerta 3: al usuario afectado
-            alertar(guardado.getId(), "Alerta de seguridad: tu tipo de usuario cambio",
-                    "Hola " + guardado.getNombre() + ",\n\nUn administrador cambio tu tipo de usuario en EventoITCH de "
+            alertar(guardado.getId(), "Alerta de seguridad: tu tipo de usuario cambió",
+                    "Hola " + guardado.getNombre() + ",\n\nUn administrador cambió tu tipo de usuario en EventoITCH de "
                             + tipoAnterior + " a " + guardado.getTipoUsuario() + ".\n"
-                            + "El cambio se aplica la proxima vez que inicies sesion." + FIRMA);
+                            + "El cambio se aplica la próxima vez que inicies sesión." + FIRMA);
             if (guardado.getTipoUsuario() == TipoUsuario.ADMINISTRADOR) {
                 avisarNuevoAdministrador(guardado, solicitante.usuarioId()); // alerta 6
             }
@@ -175,8 +175,8 @@ public class UsuarioService {
         if (avisar && anterior != estado) {
             // Alerta 3: al usuario afectado
             String texto = estado == EstadoUsuario.INACTIVO
-                    ? "Un administrador desactivo tu cuenta de EventoITCH. Ya no podras iniciar sesion."
-                    : "Un administrador volvio a activar tu cuenta de EventoITCH. Ya puedes iniciar sesion.";
+                    ? "Un administrador desactivó tu cuenta de EventoITCH. Ya no podrás iniciar sesión."
+                    : "Un administrador volvió a activar tu cuenta de EventoITCH. Ya puedes iniciar sesión.";
             alertar(guardado.getId(), "Alerta de seguridad: tu cuenta fue "
                     + (estado == EstadoUsuario.INACTIVO ? "desactivada" : "activada"),
                     "Hola " + guardado.getNombre() + ",\n\n" + texto + FIRMA);
@@ -189,7 +189,7 @@ public class UsuarioService {
         String mensaje = "Ahora " + nuevo.getNombre() + " " + nuevo.getApellidos() + " (usuario " + nuevo.getId()
                 + ") es ADMINISTRADOR de EventoITCH.\n"
                 + (cambiadoPor != null ? "El cambio lo hizo el usuario " + cambiadoPor + ".\n" : "")
-                + "\nSi nadie del equipo lo autorizo, revisalo en la seccion Usuarios.\n\nEquipo EventoITCH";
+                + "\nSi nadie del equipo lo autorizó, revísalo en la sección Usuarios.\n\nEquipo EventoITCH";
         usuarioRepository.findByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO).stream()
                 .filter(admin -> !admin.getId().equals(nuevo.getId()))
                 .forEach(admin -> alertar(admin.getId(), "Alerta de seguridad: nuevo administrador", mensaje));
