@@ -92,6 +92,10 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
 }
 ```
 
+## Documentación (Swagger)
+
+Con el servicio corriendo, abre **http://localhost:8081/swagger-ui.html**: ahí están todas las rutas, los DTOs y los códigos de respuesta. Para probar una ruta protegida, da clic en **Authorize** y pega el token de `POST /api/v1/auth/login` (sin la palabra `Bearer`). El JSON de la API está en `/v3/api-docs`. `SWAGGER_HABILITADO=false` lo apaga.
+
 ## Pruebas
 
 - **Unitarias:** `mvnw test`. Prueban las reglas de negocio de `UsuarioService`: documento según el tipo, email repetido, reactivación, permisos al actualizar, último administrador, borrado lógico y alertas.
