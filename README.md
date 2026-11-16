@@ -94,6 +94,7 @@ Todos requieren `Authorization: Bearer <token>`, salvo `/actuator/health`. `ms-a
 
 ## Pruebas
 
+- **Unitarias:** `mvnw test`. Prueban las reglas de negocio de `UsuarioService`: documento según el tipo, email repetido, reactivación, permisos al actualizar, último administrador, borrado lógico y alertas.
 - **Postman:** `postman/EventoITCH - ms-usuarios.postman_collection.json`. Impórtala, escribe la contraseña del ADMIN en la variable `password` (columna *Current value*, nunca en el archivo) y corre la colección completa con **Run collection** (necesita `ms-autenticacion` para el login). Prueba crear, duplicados (409), validaciones (400), consultas, lote, actualizar, estado y borrado lógico. Cada corrida crea un usuario de prueba con un sufijo al azar y al final lo desactiva. La subida de foto se prueba a mano (Body › form-data, campo `foto` de tipo File).
 
 ## URL pública
