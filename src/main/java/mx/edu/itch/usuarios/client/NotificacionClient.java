@@ -20,6 +20,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.client.RestClient;
 
 import mx.edu.itch.usuarios.dto.NotificacionRequestDTO;
+import mx.edu.itch.usuarios.entity.Usuario;
+import mx.edu.itch.usuarios.repository.UsuarioRepository;
 
 /**
  * Manda el correo de bienvenida a ms-notificaciones (companera) cuando se crea una cuenta.
@@ -27,7 +29,7 @@ import mx.edu.itch.usuarios.dto.NotificacionRequestDTO;
  * - ms-notificaciones se busca en Eureka por su nombre. Si no esta registrado (o Eureka esta apagado),
  *   NO se manda nada y la respuesta del registro avisa que el correo no fue enviado.
  * - Se manda despues de que el usuario ya quedo guardado (AFTER_COMMIT), para que ms-notificaciones
- *   lo encuentre cuando pida su email a GET /api/v1/usuarios/{id}.
+ *   lo encuentre. El email se le manda ya resuelto en emailDestino (ella no puede pedirlo sin token).
  * - Va en otro hilo y con tiempo limite: si ms-notificaciones falla, el registro NO falla.
  */
 @Component
@@ -42,11 +44,13 @@ public class NotificacionClient {
     private final RestClient restClient;
 
     private final boolean alertasActivas;
+    private final UsuarioRepository usuarioRepository;
 
     public NotificacionClient(ObjectProvider<DiscoveryClient> discovery,
-            @Value("${alertas.seguridad:true}") boolean alertasActivas) {
+            @Value("${alertas.seguridad:true}") boolean alertasActivas, UsuarioRepository usuarioRepository) {
         this.discovery = discovery;
         this.alertasActivas = alertasActivas;
+        this.usuarioRepository = usuarioRepository;
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(Duration.ofSeconds(3));
         fabrica.setReadTimeout(Duration.ofSeconds(5));
@@ -56,6 +60,19 @@ public class NotificacionClient {
     /** true si ms-notificaciones esta registrado en Eureka en este momento. */
     public boolean disponible() {
         return instancia().isPresent();
+    }
+
+    /**
+     * El email del usuario, para mandarlo en emailDestino: ms-notificaciones no puede pedirlo a
+     * GET /api/v1/usuarios/{id} porque esa ruta exige token y en estos correos no hay sesion (le responde 401).
+     */
+    private String emailDe(Long usuarioId) {
+        try {
+            return usuarioRepository.findById(usuarioId).map(Usuario::getEmail).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo leer el email del usuario {} para el correo: {}", usuarioId, e.getMessage());
+            return null;
+        }
     }
 
     private Optional<ServiceInstance> instancia() {
@@ -102,6 +119,7 @@ public class NotificacionClient {
                 .titulo(titulo)
                 .mensaje(CorreoHtml.desdeTexto(mensaje)) // ms-notificaciones lo manda como HTML
                 .tipoNotificacion("EMAIL")
+                .emailDestino(emailDe(usuarioId))
                 .build();
         try {
             restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON).body(solicitud).retrieve()
@@ -128,6 +146,7 @@ public class NotificacionClient {
                         + "plataforma EventoITCH. Ya puedes inscribirte a eventos y consultar la agenda.\n\n"
                         + "Saludos,\nEquipo EventoITCH"))
                 .tipoNotificacion("EMAIL")
+                .emailDestino(emailDe(usuarioId))
                 .build();
         try {
             restClient.post()
