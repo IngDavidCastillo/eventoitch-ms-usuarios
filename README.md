@@ -108,6 +108,29 @@ Con el servicio corriendo, abre **http://localhost:8081/swagger-ui.html**: ahí 
 - **Unitarias:** `mvnw test`. Prueban las reglas de negocio de `UsuarioService`: documento según el tipo, email repetido, reactivación, permisos al actualizar, último administrador, borrado lógico y alertas.
 - **Postman:** `postman/EventoITCH - ms-usuarios.postman_collection.json`. Impórtala, escribe la contraseña del ADMIN en la variable `password` (columna *Current value*, nunca en el archivo) y corre la colección completa con **Run collection** (necesita `ms-autenticacion` para el login). Prueba crear, duplicados (409), validaciones (400), consultas, lote, actualizar, estado y borrado lógico. Cada corrida crea un usuario de prueba con un sufijo al azar y al final lo desactiva. La subida de foto se prueba a mano (Body › form-data, campo `foto` de tipo File).
 
+## Despliegue en la nube
+
+Contrato: JAR nativo en **Railway** con **MySQL de Railway**.
+
+1. En Railway: New Project › Deploy from GitHub repo › `eventoitch-ms-usuarios` (rama `main`). Railway detecta Maven y Java 21 (`system.properties`).
+2. Settings › Build: comando `./mvnw -B -DskipTests package`. Settings › Deploy: comando `java -jar target/ms-usuarios-0.0.1-SNAPSHOT.jar`. Healthcheck: `/actuator/health`.
+3. Agregar una base MySQL en el mismo proyecto y armar `DB_URL` con sus datos.
+4. **Fotos de perfil:** agregar un Volume montado en `/data` y poner `FOTOS_CARPETA=/data/fotos`. Sin volumen, las fotos se borran en cada despliegue.
+5. Variables propias: `INTERNAL_API_KEY` (la misma que ms-autenticacion), `AUTH_URL=https://` + la dirección de ms-autenticacion.
+6. Settings › Networking › Generate Domain: esa es la URL pública (va en `EUREKA_HOSTNAME` y en el front).
+Variables comunes (además de las de la tabla de arriba):
+
+| Variable | Valor en la nube |
+| --- | --- |
+| `DB_URL` | `jdbc:mysql://HOST:PUERTO/BASE?sslMode=REQUIRED&serverTimezone=America/Mexico_City` (los datos los da el proveedor de la base) |
+| `JWT_SECRET` | La misma llave de todo el equipo (nunca en el código) |
+| `EUREKA_ENABLED` / `EUREKA_URL` | `true` / `https://EUREKA-DEL-EQUIPO/eureka` |
+| `EUREKA_PREFER_IP` / `EUREKA_HTTP` / `EUREKA_HTTPS` | `false` / `false` / `true` (se registra con su nombre público y https:443) |
+| `EUREKA_HOSTNAME` | El nombre público del servicio, sin `https://` (ej. `ms-usuarios.up.railway.app`) |
+| `CORS_ORIGENES` | La URL del front en Vercel (ej. `https://eventoitch.vercel.app`) |
+
+`PORT` lo pone el proveedor solo. Las pruebas no se corren al construir en la nube (`-DskipTests`): necesitan la base y ya corren en GitHub Actions.
+
 ## URL pública
 
 Pendiente (Railway).
