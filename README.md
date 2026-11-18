@@ -117,20 +117,25 @@ Contrato: JAR nativo en **Railway** con **MySQL de Railway**.
 3. Agregar una base MySQL en el mismo proyecto y armar `DB_URL` con sus datos.
 4. **Fotos de perfil:** agregar un Volume montado en `/data` y poner `FOTOS_CARPETA=/data/fotos`. Sin volumen, las fotos se borran en cada despliegue.
 5. Variables propias: `INTERNAL_API_KEY` (la misma que ms-autenticacion), `AUTH_URL=https://` + la dirección de ms-autenticacion.
-6. Settings › Networking › Generate Domain: esa es la URL pública (va en `EUREKA_HOSTNAME` y en el front).
+6. Settings › Networking › Generate Domain (puerto `8080`): esa es la URL pública (va en `EUREKA_HOSTNAME` y en el front).
+7. Railway cobra por uso (plan Hobby, $5 al mes incluidos): en Workspace › Usage poner un límite duro de $5.
+
 Variables comunes (además de las de la tabla de arriba):
 
 | Variable | Valor en la nube |
 | --- | --- |
-| `DB_URL` | `jdbc:mysql://HOST:PUERTO/BASE?sslMode=REQUIRED&serverTimezone=America/Mexico_City` (los datos los da el proveedor de la base) |
+| `DB_URL` | `jdbc:mysql://HOST:PUERTO/BASE?sslMode=REQUIRED&serverTimezone=America/Mexico_City` (los datos los da Railway en el servicio MySQL) |
 | `JWT_SECRET` | La misma llave de todo el equipo (nunca en el código) |
-| `EUREKA_ENABLED` / `EUREKA_URL` | `true` / `https://EUREKA-DEL-EQUIPO/eureka` |
+| `EUREKA_ENABLED` / `EUREKA_URL` | `true` / `https://eventoitch-eureka.onrender.com/eureka` |
 | `EUREKA_PREFER_IP` / `EUREKA_HTTP` / `EUREKA_HTTPS` | `false` / `false` / `true` (se registra con su nombre público y https:443) |
-| `EUREKA_HOSTNAME` | El nombre público del servicio, sin `https://` (ej. `ms-usuarios.up.railway.app`) |
-| `CORS_ORIGENES` | La URL del front en Vercel (ej. `https://eventoitch.vercel.app`) |
+| `EUREKA_HOSTNAME` | `eventoitch-ms-usuarios-production.up.railway.app` |
+| `AUTH_URL` | `https://app-da385a8b-7643-44a4-bbcd-17e19d0061f3.cleverapps.io` |
+| `CORS_ORIGENES` | `http://localhost:5173,https://eventoitch-front.vercel.app` |
 
 `PORT` lo pone el proveedor solo. Las pruebas no se corren al construir en la nube (`-DskipTests`): necesitan la base y ya corren en GitHub Actions.
 
+**Apagar y prender (para no gastar):** en Railway, servicio › Deployments › ⋮ › *Remove* (primero ms-usuarios, luego MySQL). Para prender: ⋮ › *Redeploy* en el último despliegue (primero MySQL, luego ms-usuarios). Los datos y las fotos viven en los volúmenes y no se pierden.
+
 ## URL pública
 
-Pendiente (Railway).
+https://eventoitch-ms-usuarios-production.up.railway.app (salud: `/actuator/health`)
