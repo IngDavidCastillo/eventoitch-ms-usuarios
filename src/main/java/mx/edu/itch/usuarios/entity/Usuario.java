@@ -90,6 +90,10 @@ public class Usuario {
     @Column(name = "verificacion_enviada")
     private LocalDateTime verificacionEnviada;
 
+    /** Demo de SMS (Twilio Verify): el telefono se confirmo con un codigo. Cambiar el telefono lo regresa a false. */
+    @Column(name = "telefono_verificado", nullable = false, columnDefinition = "BIT(1) NOT NULL DEFAULT 0")
+    private boolean telefonoVerificado = false;
+
     /** Se ejecuta solo antes del primer INSERT. */
     @PrePersist
     void alCrear() {

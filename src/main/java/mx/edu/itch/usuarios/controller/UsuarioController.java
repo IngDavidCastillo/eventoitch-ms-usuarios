@@ -26,6 +26,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mx.edu.itch.usuarios.config.UsuarioAutenticado;
 import mx.edu.itch.usuarios.dto.ReenviarCodigoRequestDTO;
+import mx.edu.itch.usuarios.dto.TelefonoCodigoRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioEstadoRequestDTO;
 import mx.edu.itch.usuarios.dto.VerificarCorreoRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioRequestDTO;
@@ -33,6 +34,7 @@ import mx.edu.itch.usuarios.dto.UsuarioResponseDTO;
 import mx.edu.itch.usuarios.entity.EstadoUsuario;
 import mx.edu.itch.usuarios.entity.TipoUsuario;
 import mx.edu.itch.usuarios.service.FotoService;
+import mx.edu.itch.usuarios.service.TelefonoService;
 import mx.edu.itch.usuarios.service.UsuarioService;
 import mx.edu.itch.usuarios.service.VerificacionCorreoService;
 
@@ -48,6 +50,7 @@ public class UsuarioController {
     private final UsuarioService usuarioService;
     private final FotoService fotoService;
     private final VerificacionCorreoService verificacionCorreo;
+    private final TelefonoService telefonoService;
 
     /** ms-autenticacion (llave interna) o ADMINISTRADOR. */
     @PostMapping
@@ -131,6 +134,23 @@ public class UsuarioController {
             @AuthenticationPrincipal UsuarioAutenticado solicitante) {
         verificacionCorreo.reenviar(id, solicitante);
         return ResponseEntity.noContent().build();
+    }
+
+    // ---------- Demo de SMS (Twilio Verify, contrato seccion 7): solo el dueno del perfil ----------
+
+    /** Twilio manda un SMS con el codigo al telefono del perfil. 202; 400 sin telefono; 429; 503 si SMS no esta activo. */
+    @PostMapping("/{id}/telefono/codigo")
+    public ResponseEntity<Void> pedirCodigoTelefono(@PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        telefonoService.enviarCodigo(id, solicitante);
+        return ResponseEntity.accepted().build();
+    }
+
+    /** Con el codigo correcto el telefono queda verificado. 200; 400 si no coincide o vencio. */
+    @PostMapping("/{id}/telefono/verificar")
+    public UsuarioResponseDTO verificarTelefono(@PathVariable Long id, @Valid @RequestBody TelefonoCodigoRequestDTO dto,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        return telefonoService.verificar(id, dto.getCodigo(), solicitante);
     }
 
     /** ADMINISTRADOR o llave interna: marca el correo como verificado. */

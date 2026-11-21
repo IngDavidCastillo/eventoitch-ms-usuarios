@@ -118,6 +118,12 @@ public class GlobalExceptionHandler {
         return respuesta(HttpStatus.FORBIDDEN, "SIN_PERMISO", mensaje, req, null);
     }
 
+    /** 503: un servicio externo (Twilio) no esta activo o no respondio. */
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<ErrorResponseDTO> noDisponible(ServicioNoDisponibleException ex, HttpServletRequest req) {
+        return respuesta(HttpStatus.SERVICE_UNAVAILABLE, "SERVICIO_NO_DISPONIBLE", ex.getMessage(), req, null);
+    }
+
     /** 429: se pidieron demasiados codigos seguidos. Retry-After dice cuantos segundos esperar. */
     @ExceptionHandler(DemasiadasPeticionesException.class)
     public ResponseEntity<ErrorResponseDTO> demasiadas(DemasiadasPeticionesException ex, HttpServletRequest req) {
