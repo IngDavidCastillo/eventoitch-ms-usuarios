@@ -44,6 +44,7 @@ public class UsuarioMapper {
         dto.setFotografiaUrl(usuario.getFotografiaUrl());
         dto.setTipoUsuario(usuario.getTipoUsuario());
         dto.setEstado(usuario.getEstado());
+        dto.setEmailVerificado(usuario.isEmailVerificado());
         return dto;
     }
 

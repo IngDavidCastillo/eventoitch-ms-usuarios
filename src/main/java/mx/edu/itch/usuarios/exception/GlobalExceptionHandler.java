@@ -106,10 +106,24 @@ public class GlobalExceptionHandler {
                 "El metodo " + ex.getMethod() + " no esta permitido en esta ruta", req, null);
     }
 
+    /** 403: ADMINISTRADOR sin el codigo de la verificacion en dos pasos (contrato, seccion 4). */
+    @ExceptionHandler(DosPasosRequeridoException.class)
+    public ResponseEntity<ErrorResponseDTO> dosPasosRequerido(DosPasosRequeridoException ex, HttpServletRequest req) {
+        return respuesta(HttpStatus.FORBIDDEN, "DOS_PASOS_REQUERIDO", ex.getMessage(), req, null);
+    }
+
     @ExceptionHandler({ SinPermisoException.class, AccessDeniedException.class })
     public ResponseEntity<ErrorResponseDTO> sinPermiso(RuntimeException ex, HttpServletRequest req) {
         String mensaje = ex instanceof SinPermisoException ? ex.getMessage() : "No tienes permiso para esta accion";
         return respuesta(HttpStatus.FORBIDDEN, "SIN_PERMISO", mensaje, req, null);
+    }
+
+    /** 429: se pidieron demasiados codigos seguidos. Retry-After dice cuantos segundos esperar. */
+    @ExceptionHandler(DemasiadasPeticionesException.class)
+    public ResponseEntity<ErrorResponseDTO> demasiadas(DemasiadasPeticionesException ex, HttpServletRequest req) {
+        ErrorResponseDTO cuerpo = new ErrorResponseDTO(429, "DEMASIADAS_PETICIONES", ex.getMessage(),
+                req.getRequestURI(), null);
+        return ResponseEntity.status(429).header("Retry-After", String.valueOf(ex.getSegundos())).body(cuerpo);
     }
 
     /** Cualquier otro error: se registra en el log, pero al cliente nunca se le manda el stack trace. */

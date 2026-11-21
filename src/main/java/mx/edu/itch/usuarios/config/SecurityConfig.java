@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -55,6 +57,12 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                 // Ver la foto de perfil: publico, porque <img src> no puede mandar el token
                 .requestMatchers(HttpMethod.GET, "/api/v1/usuarios/*/foto").permitAll()
+                // Confirmar el correo con el codigo y pedir otro: publico (todavia no puede iniciar sesion).
+                // Tienen limite por IP (LimiteIpFilter)
+                .requestMatchers(HttpMethod.POST, "/api/v1/usuarios/verificar-correo",
+                        "/api/v1/usuarios/verificar-correo/reenviar").permitAll()
+                // Marcar el correo como verificado: ADMINISTRADOR o ms-autenticacion (al cambiar la temporal)
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/usuarios/*/verificar-correo").hasAnyRole(ADMIN, INTERNO)
                 // Crear: ms-autenticacion (llave interna) o ADMINISTRADOR
                 .requestMatchers(HttpMethod.POST, "/api/v1/usuarios").hasAnyRole(ADMIN, INTERNO)
                 // Listar todos: ADMINISTRADOR o llave interna (ms-autenticacion revisa al arrancar si ya hay un admin)
@@ -93,10 +101,19 @@ public class SecurityConfig {
         };
     }
 
-    /** 403: el token es valido pero el rol no tiene acceso. */
+    /**
+     * 403: el token es valido pero el rol no tiene acceso. Si es un ADMINISTRADOR que entro sin el codigo del 2FA,
+     * se dice que falta (DOS_PASOS_REQUERIDO), para que el front lo lleve a Mi perfil.
+     */
     private AccessDeniedHandler sinPermiso() {
-        return (request, response, ex) ->
+        return (request, response, ex) -> {
+            Authentication quien = SecurityContextHolder.getContext().getAuthentication();
+            if (quien != null && quien.getPrincipal() instanceof UsuarioAutenticado u && u.faltaDosPasos()) {
+                escribirError(request, response, 403, "DOS_PASOS_REQUERIDO", DosPasosObligatorio.MENSAJE);
+                return;
+            }
             escribirError(request, response, 403, "SIN_PERMISO", "Tu rol no tiene acceso a esta accion");
+        };
     }
 
     private static void escribirError(HttpServletRequest request, HttpServletResponse response,

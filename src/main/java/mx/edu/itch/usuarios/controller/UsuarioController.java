@@ -25,13 +25,16 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mx.edu.itch.usuarios.config.UsuarioAutenticado;
+import mx.edu.itch.usuarios.dto.ReenviarCodigoRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioEstadoRequestDTO;
+import mx.edu.itch.usuarios.dto.VerificarCorreoRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioResponseDTO;
 import mx.edu.itch.usuarios.entity.EstadoUsuario;
 import mx.edu.itch.usuarios.entity.TipoUsuario;
 import mx.edu.itch.usuarios.service.FotoService;
 import mx.edu.itch.usuarios.service.UsuarioService;
+import mx.edu.itch.usuarios.service.VerificacionCorreoService;
 
 /**
  * Endpoints de /api/v1/usuarios (contrato, seccion 7).
@@ -44,6 +47,7 @@ public class UsuarioController {
 
     private final UsuarioService usuarioService;
     private final FotoService fotoService;
+    private final VerificacionCorreoService verificacionCorreo;
 
     /** ms-autenticacion (llave interna) o ADMINISTRADOR. */
     @PostMapping
@@ -105,6 +109,34 @@ public class UsuarioController {
                 .contentType(MediaType.parseMediaType(foto.tipo()))
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
                 .body(new FileSystemResource(foto.archivo()));
+    }
+
+    /** Publico. Confirma el correo con el codigo de 6 digitos. 204; 400 si el codigo no sirve. */
+    @PostMapping("/verificar-correo")
+    public ResponseEntity<Void> verificarCorreo(@Valid @RequestBody VerificarCorreoRequestDTO dto) {
+        verificacionCorreo.verificar(dto.getUsuario(), dto.getCodigo());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Publico. Manda otro codigo; siempre 204 (no revela si la cuenta existe). */
+    @PostMapping("/verificar-correo/reenviar")
+    public ResponseEntity<Void> reenviarCodigoPublico(@Valid @RequestBody ReenviarCodigoRequestDTO dto) {
+        verificacionCorreo.reenviarPublico(dto.getUsuario());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** El dueno del perfil o ADMINISTRADOR (lo revisa el service). 204; 409 si ya esta verificado; 429. */
+    @PostMapping("/{id}/verificar-correo/reenviar")
+    public ResponseEntity<Void> reenviarCodigo(@PathVariable Long id,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        verificacionCorreo.reenviar(id, solicitante);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** ADMINISTRADOR o llave interna: marca el correo como verificado. */
+    @PatchMapping("/{id}/verificar-correo")
+    public UsuarioResponseDTO marcarCorreoVerificado(@PathVariable Long id) {
+        return verificacionCorreo.marcarVerificado(id);
     }
 
     /** ADMINISTRADOR. Cuerpo: { "estado": "INACTIVO" } */

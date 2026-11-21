@@ -103,10 +103,28 @@ public class NotificacionClient {
         if (!alertasActivas) {
             return;
         }
-        CompletableFuture.runAsync(() -> enviar(evento.usuarioId(), evento.titulo(), evento.mensaje()));
+        CompletableFuture.runAsync(() -> enviar(evento.usuarioId(), evento.titulo(), evento.mensaje(),
+                evento.emailDestino()));
     }
 
-    private void enviar(Long usuarioId, String titulo, String mensaje) {
+    /**
+     * Codigo de 6 digitos para confirmar el correo (contrato, seccion 7). Se manda siempre, aunque
+     * ALERTAS_SEGURIDAD=false: sin el codigo la persona no puede iniciar sesion. Va al correo del evento
+     * (el nuevo, si lo acaba de cambiar).
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void alPedirCodigo(CodigoCorreoEvent evento) {
+        String saludo = evento.bienvenida()
+                ? "Hola " + evento.nombre() + ",\n\nTu cuenta de EventoITCH ya está creada. Para poder iniciar sesión, "
+                        + "confirma tu correo con este código:"
+                : "Hola " + evento.nombre() + ",\n\nPara confirmar tu correo en EventoITCH escribe este código:";
+        String mensaje = saludo + "\n\n" + evento.codigo() + "\n\nVence en " + evento.minutos()
+                + " minutos y solo sirve una vez. Si no fuiste tú, ignora este correo.\n\nEquipo EventoITCH";
+        CompletableFuture.runAsync(() -> enviar(evento.usuarioId(), "Tu código para confirmar tu correo: "
+                + evento.codigo(), mensaje, evento.email()));
+    }
+
+    private void enviar(Long usuarioId, String titulo, String mensaje, String emailDestino) {
         Optional<ServiceInstance> destino = instancia();
         if (destino.isEmpty()) {
             log.warn("Alerta \"{}\" NO enviada (usuario {}): {} no esta registrado en Eureka", titulo, usuarioId,
@@ -119,7 +137,7 @@ public class NotificacionClient {
                 .titulo(titulo)
                 .mensaje(CorreoHtml.desdeTexto(mensaje)) // ms-notificaciones lo manda como HTML
                 .tipoNotificacion("EMAIL")
-                .emailDestino(emailDe(usuarioId))
+                .emailDestino(emailDestino != null ? emailDestino : emailDe(usuarioId))
                 .build();
         try {
             restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON).body(solicitud).retrieve()

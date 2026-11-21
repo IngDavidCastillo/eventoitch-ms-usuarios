@@ -13,7 +13,7 @@ import mx.edu.itch.usuarios.entity.TipoUsuario;
  * Lo que devuelve la API de un usuario (contrato, seccion 7).
  */
 @JsonPropertyOrder({ "id", "nombre", "apellidos", "numeroControl", "rfc", "email", "telefono",
-        "fotografiaUrl", "tipoUsuario", "estado" })
+        "fotografiaUrl", "tipoUsuario", "estado", "emailVerificado" })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,6 +29,8 @@ public class UsuarioResponseDTO {
     private String fotografiaUrl;
     private TipoUsuario tipoUsuario;
     private EstadoUsuario estado;
+    /** false mientras no confirme su correo con el codigo (no puede iniciar sesion). */
+    private boolean emailVerificado;
 
     /** Solo al crear una cuenta: si se mando o no el correo de bienvenida. En las demas respuestas no aparece. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
