@@ -37,6 +37,7 @@ import mx.edu.itch.usuarios.entity.TipoUsuario;
 import mx.edu.itch.usuarios.entity.Usuario;
 import mx.edu.itch.usuarios.exception.ConflictoException;
 import mx.edu.itch.usuarios.exception.SinPermisoException;
+import mx.edu.itch.usuarios.exception.DosPasosRequeridoException;
 import mx.edu.itch.usuarios.exception.ValidacionException;
 import mx.edu.itch.usuarios.mapper.UsuarioMapper;
 import mx.edu.itch.usuarios.repository.UsuarioRepository;
@@ -343,5 +344,26 @@ class UsuarioServiceTest {
 
         assertThat(r.isEmailVerificado()).isTrue();
         verify(eventos, never()).publishEvent(any(CodigoCorreoEvent.class));
+    }
+    // ---------- Verificacion en dos pasos ----------
+
+    static final UsuarioAutenticado ADMIN_SIN_DOS_PASOS = new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR", true);
+
+    @Test
+    void unAdministradorSinDosPasosNoEditaElPerfilDeOtro() {
+        assertThatThrownBy(() -> service.actualizar(15L,
+                dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"), ADMIN_SIN_DOS_PASOS))
+                .isInstanceOf(DosPasosRequeridoException.class);
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void unAdministradorSinDosPasosSiEditaSuPropioPerfil() {
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+
+        UsuarioResponseDTO r = service.actualizar(5L,
+                dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN_SIN_DOS_PASOS);
+
+        assertThat(r.getId()).isEqualTo(5L);
     }
 }

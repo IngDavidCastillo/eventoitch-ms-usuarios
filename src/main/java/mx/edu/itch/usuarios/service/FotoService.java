@@ -113,7 +113,7 @@ public class FotoService {
     }
 
     private void revisarPermiso(Long id, UsuarioAutenticado solicitante) {
-        if (!solicitante.esAdministrador() && !id.equals(solicitante.usuarioId())) {
+        if (!id.equals(solicitante.usuarioId()) && !solicitante.actuaComoAdministrador()) {
             throw new SinPermisoException("Solo puedes cambiar tu propia foto");
         }
     }

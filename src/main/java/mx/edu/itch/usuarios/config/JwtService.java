@@ -21,8 +21,10 @@ import io.jsonwebtoken.security.Keys;
 public class JwtService {
 
     private final SecretKey llave;
+    private final DosPasosObligatorio dosPasos;
 
-    public JwtService(@Value("${jwt.secret}") String secreto) {
+    public JwtService(@Value("${jwt.secret}") String secreto, DosPasosObligatorio dosPasos) {
+        this.dosPasos = dosPasos;
         if (secreto == null || secreto.length() < 32) {
             throw new IllegalStateException("JWT_SECRET debe tener al menos 32 caracteres");
         }
@@ -30,7 +32,7 @@ public class JwtService {
     }
 
     /**
-     * Revisa firma y expiracion, y saca los claims del contrato (sub, usuarioId, rol).
+     * Revisa firma y expiracion, y saca los claims del contrato (sub, usuarioId, rol, dosPasos).
      *
      * @throws JwtException si el token es invalido o ya expiro
      */
@@ -48,6 +50,8 @@ public class JwtService {
         if (username == null || usuarioId == null || rol == null) {
             throw new MalformedJwtException("Al token le faltan claims (sub, usuarioId o rol)");
         }
-        return new UsuarioAutenticado(usuarioId.longValue(), username, rol);
+        // dosPasos: la sesion entro con el codigo de la app (ms-autenticacion lo pone desde el 21-nov-2026)
+        boolean conDosPasos = Boolean.TRUE.equals(claims.get("dosPasos", Boolean.class));
+        return new UsuarioAutenticado(usuarioId.longValue(), username, rol, dosPasos.pendiente(rol, conDosPasos));
     }
 }

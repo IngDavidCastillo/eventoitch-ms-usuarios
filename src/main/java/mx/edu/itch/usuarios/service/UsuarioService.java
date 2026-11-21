@@ -159,13 +159,13 @@ public class UsuarioService {
     /** Solo el dueno del perfil o un ADMINISTRADOR. Solo el ADMINISTRADOR puede cambiar el tipoUsuario. */
     @Transactional
     public UsuarioResponseDTO actualizar(Long id, UsuarioRequestDTO dto, UsuarioAutenticado solicitante) {
-        boolean esAdmin = solicitante.esAdministrador();
-        if (!esAdmin && !id.equals(solicitante.usuarioId())) {
+        // Su propio perfil lo edita cualquiera; el de otro, solo un ADMINISTRADOR con 2FA (si es obligatorio)
+        if (!id.equals(solicitante.usuarioId()) && !solicitante.actuaComoAdministrador()) {
             throw new SinPermisoException("Solo puedes modificar tu propio perfil");
         }
 
         Usuario usuario = obtener(id);
-        if (!esAdmin && dto.getTipoUsuario() != usuario.getTipoUsuario()) {
+        if (dto.getTipoUsuario() != usuario.getTipoUsuario() && !solicitante.actuaComoAdministrador()) {
             throw new SinPermisoException("Solo un administrador puede cambiar el tipo de usuario");
         }
         if (dto.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {

@@ -106,6 +106,12 @@ public class GlobalExceptionHandler {
                 "El metodo " + ex.getMethod() + " no esta permitido en esta ruta", req, null);
     }
 
+    /** 403: ADMINISTRADOR sin el codigo de la verificacion en dos pasos (contrato, seccion 4). */
+    @ExceptionHandler(DosPasosRequeridoException.class)
+    public ResponseEntity<ErrorResponseDTO> dosPasosRequerido(DosPasosRequeridoException ex, HttpServletRequest req) {
+        return respuesta(HttpStatus.FORBIDDEN, "DOS_PASOS_REQUERIDO", ex.getMessage(), req, null);
+    }
+
     @ExceptionHandler({ SinPermisoException.class, AccessDeniedException.class })
     public ResponseEntity<ErrorResponseDTO> sinPermiso(RuntimeException ex, HttpServletRequest req) {
         String mensaje = ex instanceof SinPermisoException ? ex.getMessage() : "No tienes permiso para esta accion";

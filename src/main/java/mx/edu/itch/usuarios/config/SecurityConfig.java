@@ -11,6 +11,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -99,10 +101,19 @@ public class SecurityConfig {
         };
     }
 
-    /** 403: el token es valido pero el rol no tiene acceso. */
+    /**
+     * 403: el token es valido pero el rol no tiene acceso. Si es un ADMINISTRADOR que entro sin el codigo del 2FA,
+     * se dice que falta (DOS_PASOS_REQUERIDO), para que el front lo lleve a Mi perfil.
+     */
     private AccessDeniedHandler sinPermiso() {
-        return (request, response, ex) ->
+        return (request, response, ex) -> {
+            Authentication quien = SecurityContextHolder.getContext().getAuthentication();
+            if (quien != null && quien.getPrincipal() instanceof UsuarioAutenticado u && u.faltaDosPasos()) {
+                escribirError(request, response, 403, "DOS_PASOS_REQUERIDO", DosPasosObligatorio.MENSAJE);
+                return;
+            }
             escribirError(request, response, 403, "SIN_PERMISO", "Tu rol no tiene acceso a esta accion");
+        };
     }
 
     private static void escribirError(HttpServletRequest request, HttpServletResponse response,

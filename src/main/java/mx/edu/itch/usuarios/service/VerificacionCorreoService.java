@@ -149,7 +149,7 @@ public class VerificacionCorreoService {
     /** POST /{id}/verificar-correo/reenviar: el dueno del perfil o un ADMINISTRADOR. Aqui si se dice por que no. */
     @Transactional
     public void reenviar(Long id, UsuarioAutenticado solicitante) {
-        if (!solicitante.esAdministrador() && !id.equals(solicitante.usuarioId())) {
+        if (!id.equals(solicitante.usuarioId()) && !solicitante.actuaComoAdministrador()) {
             throw new SinPermisoException("Solo puedes pedir el codigo de tu propia cuenta");
         }
         Usuario usuario = obtener(id);
