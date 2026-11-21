@@ -68,6 +68,28 @@ public class Usuario {
     @Column(name = "fecha_actualizacion")
     private LocalDateTime fechaActualizacion;
 
+    /**
+     * Si ya confirmo su correo con el codigo de 6 digitos. Las filas que ya existian antes de esta columna
+     * quedan en 1 (DEFAULT 1); las cuentas nuevas del registro publico se guardan en 0.
+     */
+    @Column(name = "email_verificado", nullable = false, columnDefinition = "BIT(1) NOT NULL DEFAULT 1")
+    private boolean emailVerificado = true;
+
+    /** Codigo de verificacion del correo, cifrado con BCrypt (nunca el codigo tal cual). */
+    @Column(name = "verificacion_hash", length = 100)
+    private String verificacionHash;
+
+    @Column(name = "verificacion_expira")
+    private LocalDateTime verificacionExpira;
+
+    /** Codigos equivocados con el codigo actual; al llegar a 5 hay que pedir otro. */
+    @Column(name = "verificacion_intentos", nullable = false, columnDefinition = "INT NOT NULL DEFAULT 0")
+    private int verificacionIntentos;
+
+    /** Cuando se mando el ultimo codigo (para no mandar mas de 1 cada 60 s). */
+    @Column(name = "verificacion_enviada")
+    private LocalDateTime verificacionEnviada;
+
     /** Se ejecuta solo antes del primer INSERT. */
     @PrePersist
     void alCrear() {

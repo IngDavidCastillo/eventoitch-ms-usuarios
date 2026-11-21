@@ -75,4 +75,28 @@ class JwtAuthFilterTest {
 
         verify(authClient, never()).revisarSesion(anyString());
     }
+    // ---------- Verificacion en dos pasos (contrato, seccion 8) ----------
+
+    @Test
+    void unAdministradorSinDosPasosNoRecibeSuRol() throws Exception {
+        when(jwtService.validar("token-de-prueba"))
+                .thenReturn(new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR", true));
+
+        new JwtAuthFilter(jwtService, null).doFilter(peticion("GET", "/api/v1/usuarios"),
+                new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(Object::toString).containsExactly("ROLE_ADMINISTRADOR_SIN_DOS_PASOS");
+    }
+
+    @Test
+    void unAdministradorConDosPasosRecibeSuRol() throws Exception {
+        when(jwtService.validar("token-de-prueba")).thenReturn(new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR"));
+
+        new JwtAuthFilter(jwtService, null).doFilter(peticion("GET", "/api/v1/usuarios"),
+                new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getAuthorities())
+                .extracting(Object::toString).containsExactly("ROLE_ADMINISTRADOR");
+    }
 }

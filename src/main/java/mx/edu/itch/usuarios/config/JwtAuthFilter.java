@@ -61,7 +61,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 if (motivo != null) {
                     request.setAttribute(ATRIBUTO_ERROR, motivo);
                 } else {
-                    var autoridades = List.of(new SimpleGrantedAuthority("ROLE_" + usuario.rol()));
+                    // Rol con 2FA obligatorio que entro sin el codigo: no recibe su ROLE_ (las rutas de su rol dan
+                    // 403 DOS_PASOS_REQUERIDO), pero sigue autenticado para ver y editar su propio perfil
+                    String autoridad = usuario.faltaDosPasos()
+                            ? "ROLE_" + usuario.rol() + "_SIN_DOS_PASOS"
+                            : "ROLE_" + usuario.rol();
+                    var autoridades = List.of(new SimpleGrantedAuthority(autoridad));
                     var autenticacion = new UsernamePasswordAuthenticationToken(usuario, null, autoridades);
                     SecurityContextHolder.getContext().setAuthentication(autenticacion);
                 }

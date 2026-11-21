@@ -10,6 +10,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,7 +25,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
 import mx.edu.itch.usuarios.client.AlertaUsuarioEvent;
+import mx.edu.itch.usuarios.client.CodigoCorreoEvent;
+import mx.edu.itch.usuarios.client.UsuarioCreadoEvent;
 import mx.edu.itch.usuarios.client.NotificacionClient;
+import mx.edu.itch.usuarios.config.Limitador;
 import mx.edu.itch.usuarios.config.UsuarioAutenticado;
 import mx.edu.itch.usuarios.dto.UsuarioRequestDTO;
 import mx.edu.itch.usuarios.dto.UsuarioResponseDTO;
@@ -31,6 +37,7 @@ import mx.edu.itch.usuarios.entity.TipoUsuario;
 import mx.edu.itch.usuarios.entity.Usuario;
 import mx.edu.itch.usuarios.exception.ConflictoException;
 import mx.edu.itch.usuarios.exception.SinPermisoException;
+import mx.edu.itch.usuarios.exception.DosPasosRequeridoException;
 import mx.edu.itch.usuarios.exception.ValidacionException;
 import mx.edu.itch.usuarios.mapper.UsuarioMapper;
 import mx.edu.itch.usuarios.repository.UsuarioRepository;
@@ -53,10 +60,13 @@ class UsuarioServiceTest {
     NotificacionClient notificacionClient;
 
     UsuarioService service;
+    VerificacionCorreoService verificacion;
 
     @BeforeEach
     void preparar() {
-        service = new UsuarioService(usuarioRepository, new UsuarioMapper(), eventos, notificacionClient);
+        verificacion = new VerificacionCorreoService(usuarioRepository, new UsuarioMapper(), eventos, new Limitador(), 15,
+                Clock.fixed(Instant.parse("2026-11-21T18:00:00Z"), ZoneId.of("America/Mexico_City")));
+        service = new UsuarioService(usuarioRepository, new UsuarioMapper(), eventos, notificacionClient, verificacion);
         // save devuelve lo mismo que recibe; si no trae id (nuevo), le pone uno
         lenient().when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
@@ -75,6 +85,7 @@ class UsuarioServiceTest {
         d.setNumeroControl(numeroControl);
         d.setRfc(rfc);
         d.setEmail(email);
+        d.setEmailVerificado(true); // las pruebas de siempre: cuenta ya verificada (las de verificar van aparte)
         return d;
     }
 
@@ -274,5 +285,85 @@ class UsuarioServiceTest {
         assertThat(ana.getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
         verify(eventos, never()).publishEvent(any(AlertaUsuarioEvent.class));
         verify(notificacionClient, never()).disponible();
+    }
+    // ---------- Verificacion del correo al crear y al cambiar el correo ----------
+
+    @Test
+    void crearSinEmailVerificadoQuedaSinVerificarYMandaElCodigo() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+        when(notificacionClient.disponible()).thenReturn(true);
+        UsuarioRequestDTO d = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
+        d.setEmailVerificado(null); // asi llega del registro publico
+
+        UsuarioResponseDTO r = service.crear(d);
+
+        assertThat(r.isEmailVerificado()).isFalse();
+        assertThat(r.getAvisoCorreo()).startsWith("Se pidio el codigo para confirmar el correo a ana@ejemplo.test");
+        ArgumentCaptor<CodigoCorreoEvent> codigo = ArgumentCaptor.forClass(CodigoCorreoEvent.class);
+        verify(eventos).publishEvent(codigo.capture());
+        assertThat(codigo.getValue().codigo()).matches("[0-9]{6}");
+        assertThat(codigo.getValue().bienvenida()).isTrue();
+        verify(eventos, never()).publishEvent(any(UsuarioCreadoEvent.class)); // no manda dos correos
+    }
+
+    @Test
+    void crearConEmailVerificadoNoPideCodigo() {
+        when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
+
+        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+
+        assertThat(r.isEmailVerificado()).isTrue();
+        verify(eventos, never()).publishEvent(any(CodigoCorreoEvent.class));
+    }
+
+    @Test
+    void cambiarElCorreoPideVerificarElNuevoYAvisaAlAnterior() {
+        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
+
+        UsuarioResponseDTO r = service.actualizar(15L, dto(TipoUsuario.ESTUDIANTE, "20520123", null, "nuevo@ejemplo.test"), ANA);
+
+        assertThat(r.isEmailVerificado()).isFalse();
+        ArgumentCaptor<Object> eventosPublicados = ArgumentCaptor.forClass(Object.class);
+        verify(eventos, times(2)).publishEvent(eventosPublicados.capture());
+        CodigoCorreoEvent codigo = (CodigoCorreoEvent) eventosPublicados.getAllValues().get(0);
+        AlertaUsuarioEvent alerta = (AlertaUsuarioEvent) eventosPublicados.getAllValues().get(1);
+        assertThat(codigo.email()).isEqualTo("nuevo@ejemplo.test");
+        assertThat(alerta.emailDestino()).isEqualTo("ana@ejemplo.test");
+        assertThat(alerta.mensaje()).contains("ana@ejemplo.test").contains("nuevo@ejemplo.test");
+    }
+
+    @Test
+    void actualizarSinCambiarElCorreoNoPideVerificar() {
+        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
+
+        UsuarioResponseDTO r = service.actualizar(15L, dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"), ANA);
+
+        assertThat(r.isEmailVerificado()).isTrue();
+        verify(eventos, never()).publishEvent(any(CodigoCorreoEvent.class));
+    }
+    // ---------- Verificacion en dos pasos ----------
+
+    static final UsuarioAutenticado ADMIN_SIN_DOS_PASOS = new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR", true);
+
+    @Test
+    void unAdministradorSinDosPasosNoEditaElPerfilDeOtro() {
+        assertThatThrownBy(() -> service.actualizar(15L,
+                dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"), ADMIN_SIN_DOS_PASOS))
+                .isInstanceOf(DosPasosRequeridoException.class);
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void unAdministradorSinDosPasosSiEditaSuPropioPerfil() {
+        when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
+
+        UsuarioResponseDTO r = service.actualizar(5L,
+                dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN_SIN_DOS_PASOS);
+
+        assertThat(r.getId()).isEqualTo(5L);
     }
 }

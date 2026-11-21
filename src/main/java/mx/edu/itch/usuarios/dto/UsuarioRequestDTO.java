@@ -47,4 +47,10 @@ public class UsuarioRequestDTO {
 
     @NotNull(message = "es obligatorio")
     private TipoUsuario tipoUsuario;
+
+    /**
+     * Solo en POST (lo mandan ms-autenticacion con la llave interna o un ADMINISTRADOR): si la cuenta nace con
+     * el correo ya verificado. Si no viene, queda sin verificar y se manda el codigo. En el PUT se ignora.
+     */
+    private Boolean emailVerificado;
 }
