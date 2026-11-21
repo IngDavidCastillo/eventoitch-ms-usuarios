@@ -112,6 +112,14 @@ public class GlobalExceptionHandler {
         return respuesta(HttpStatus.FORBIDDEN, "SIN_PERMISO", mensaje, req, null);
     }
 
+    /** 429: se pidieron demasiados codigos seguidos. Retry-After dice cuantos segundos esperar. */
+    @ExceptionHandler(DemasiadasPeticionesException.class)
+    public ResponseEntity<ErrorResponseDTO> demasiadas(DemasiadasPeticionesException ex, HttpServletRequest req) {
+        ErrorResponseDTO cuerpo = new ErrorResponseDTO(429, "DEMASIADAS_PETICIONES", ex.getMessage(),
+                req.getRequestURI(), null);
+        return ResponseEntity.status(429).header("Retry-After", String.valueOf(ex.getSegundos())).body(cuerpo);
+    }
+
     /** Cualquier otro error: se registra en el log, pero al cliente nunca se le manda el stack trace. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDTO> errorInterno(Exception ex, HttpServletRequest req) {

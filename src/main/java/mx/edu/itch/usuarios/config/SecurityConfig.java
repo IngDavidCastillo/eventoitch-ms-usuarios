@@ -55,6 +55,12 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                 // Ver la foto de perfil: publico, porque <img src> no puede mandar el token
                 .requestMatchers(HttpMethod.GET, "/api/v1/usuarios/*/foto").permitAll()
+                // Confirmar el correo con el codigo y pedir otro: publico (todavia no puede iniciar sesion).
+                // Tienen limite por IP (LimiteIpFilter)
+                .requestMatchers(HttpMethod.POST, "/api/v1/usuarios/verificar-correo",
+                        "/api/v1/usuarios/verificar-correo/reenviar").permitAll()
+                // Marcar el correo como verificado: ADMINISTRADOR o ms-autenticacion (al cambiar la temporal)
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/usuarios/*/verificar-correo").hasAnyRole(ADMIN, INTERNO)
                 // Crear: ms-autenticacion (llave interna) o ADMINISTRADOR
                 .requestMatchers(HttpMethod.POST, "/api/v1/usuarios").hasAnyRole(ADMIN, INTERNO)
                 // Listar todos: ADMINISTRADOR o llave interna (ms-autenticacion revisa al arrancar si ya hay un admin)

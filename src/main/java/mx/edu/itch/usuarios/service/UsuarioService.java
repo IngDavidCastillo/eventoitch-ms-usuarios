@@ -39,6 +39,7 @@ public class UsuarioService {
     private final UsuarioMapper usuarioMapper;
     private final ApplicationEventPublisher eventos;
     private final NotificacionClient notificacionClient;
+    private final VerificacionCorreoService verificacionCorreo;
 
     private static final Logger log = LoggerFactory.getLogger(UsuarioService.class);
 
@@ -47,27 +48,59 @@ public class UsuarioService {
 
     static final String AVISO_CORREO_PEDIDO = "Se pidio el correo de bienvenida para ";
 
+    static final String AVISO_CODIGO_SIN_CORREO =
+            "El codigo para confirmar el correo no fue enviado: el servicio de notificaciones no esta conectado";
+
+    static final String AVISO_CODIGO_PEDIDO = "Se pidio el codigo para confirmar el correo a ";
+
     /**
      * Crea un usuario. Si la persona ya existia pero estaba INACTIVA (mismo email, numero de control o RFC),
      * no se crea otra fila: se reactiva la que ya tenia con los datos nuevos (nota del proyecto integrador).
+     *
+     * Si no viene emailVerificado=true, la cuenta queda sin verificar y en lugar del correo de bienvenida se
+     * manda el codigo de 6 digitos para confirmar el correo (contrato, seccion 7, "Verificacion del correo").
      */
     @Transactional
     public UsuarioResponseDTO crear(UsuarioRequestDTO dto) {
         Usuario nuevo = usuarioMapper.toEntity(dto);
         validarDocumentoSegunTipo(nuevo);
+        boolean verificado = Boolean.TRUE.equals(dto.getEmailVerificado());
 
         Optional<Usuario> inactivo = buscarInactivo(nuevo);
+        Usuario usuario;
         if (inactivo.isPresent()) {
-            Usuario usuario = inactivo.get();
+            usuario = inactivo.get();
             usuarioMapper.copiarDatos(dto, usuario);
             validarDuplicados(usuario, usuario.getId());
-            usuario.setEstado(EstadoUsuario.ACTIVO);
+        } else {
+            usuario = nuevo;
+            validarDuplicados(usuario, null);
+        }
+        usuario.setEstado(EstadoUsuario.ACTIVO);
+
+        if (verificado) {
+            usuario.setEmailVerificado(true);
+            usuario.setVerificacionHash(null);
+            usuario.setVerificacionExpira(null);
             return avisarCreacion(usuarioRepository.save(usuario));
         }
+        String codigo = verificacionCorreo.prepararCodigo(usuario);
+        Usuario guardado = usuarioRepository.save(usuario);
+        return avisarCodigo(guardado, codigo);
+    }
 
-        validarDuplicados(nuevo, null);
-        nuevo.setEstado(EstadoUsuario.ACTIVO);
-        return avisarCreacion(usuarioRepository.save(nuevo));
+    /** Cuenta sin verificar: el correo con el codigo tambien da la bienvenida. */
+    private UsuarioResponseDTO avisarCodigo(Usuario guardado, String codigo) {
+        UsuarioResponseDTO respuesta = usuarioMapper.toResponse(guardado);
+        if (notificacionClient.disponible()) {
+            verificacionCorreo.enviar(guardado, codigo, true);
+            respuesta.setAvisoCorreo(AVISO_CODIGO_PEDIDO + guardado.getEmail() + "; puede tardar unos minutos en llegar");
+        } else {
+            log.warn("Codigo para confirmar el correo NO enviado (usuario {}): ms-notificaciones no esta conectado a Eureka",
+                    guardado.getId());
+            respuesta.setAvisoCorreo(AVISO_CODIGO_SIN_CORREO);
+        }
+        return respuesta;
     }
 
     /**
@@ -140,10 +173,23 @@ public class UsuarioService {
         }
 
         TipoUsuario tipoAnterior = usuario.getTipoUsuario();
+        String emailAnterior = usuario.getEmail();
         usuarioMapper.copiarDatos(dto, usuario);
         validarDocumentoSegunTipo(usuario);
         validarDuplicados(usuario, id);
+
+        // Cambio de correo: el nuevo hay que confirmarlo (codigo al correo nuevo) y se avisa al anterior
+        boolean cambioEmail = !usuario.getEmail().equals(emailAnterior);
+        String codigo = cambioEmail ? verificacionCorreo.prepararCodigo(usuario) : null;
         Usuario guardado = usuarioRepository.save(usuario);
+        if (cambioEmail) {
+            verificacionCorreo.enviar(guardado, codigo, false);
+            eventos.publishEvent(new AlertaUsuarioEvent(guardado.getId(), "Alerta de seguridad: tu correo cambió",
+                    "Hola " + guardado.getNombre() + ",\n\nEl correo de tu cuenta de EventoITCH cambió de " + emailAnterior
+                            + " a " + guardado.getEmail() + ".\nPara volver a iniciar sesión hay que confirmar el "
+                            + "correo nuevo con el código que le enviamos." + FIRMA,
+                    emailAnterior));
+        }
 
         if (tipoAnterior != guardado.getTipoUsuario()) {
             // Alerta 3: al usuario afectado
