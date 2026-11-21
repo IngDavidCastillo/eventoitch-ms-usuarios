@@ -90,21 +90,6 @@ public class Usuario {
     @Column(name = "verificacion_enviada")
     private LocalDateTime verificacionEnviada;
 
-    /** Demo de SMS: el telefono se confirmo con un codigo. Cambiar el telefono lo regresa a false. */
-    @Column(name = "telefono_verificado", nullable = false, columnDefinition = "BIT(1) NOT NULL DEFAULT 0")
-    private boolean telefonoVerificado = false;
-
-    /** Demo de SMS con Android: codigo del SMS cifrado con BCrypt (con Twilio no se usa, Twilio guarda el suyo). */
-    @Column(name = "telefono_codigo_hash", length = 100)
-    private String telefonoCodigoHash;
-
-    @Column(name = "telefono_codigo_expira")
-    private LocalDateTime telefonoCodigoExpira;
-
-    /** Codigos equivocados con el codigo actual; al llegar a 5 hay que pedir otro. */
-    @Column(name = "telefono_codigo_intentos", nullable = false, columnDefinition = "INT NOT NULL DEFAULT 0")
-    private int telefonoCodigoIntentos;
-
     /** Se ejecuta solo antes del primer INSERT. */
     @PrePersist
     void alCrear() {

@@ -13,7 +13,7 @@ import mx.edu.itch.usuarios.entity.TipoUsuario;
  * Lo que devuelve la API de un usuario (contrato, seccion 7).
  */
 @JsonPropertyOrder({ "id", "nombre", "apellidos", "numeroControl", "rfc", "email", "telefono",
-        "fotografiaUrl", "tipoUsuario", "estado", "emailVerificado", "telefonoVerificado" })
+        "fotografiaUrl", "tipoUsuario", "estado", "emailVerificado" })
 @Getter
 @Setter
 @NoArgsConstructor
@@ -31,8 +31,6 @@ public class UsuarioResponseDTO {
     private EstadoUsuario estado;
     /** false mientras no confirme su correo con el codigo (no puede iniciar sesion). */
     private boolean emailVerificado;
-    /** Demo de SMS: true si confirmo su telefono con el codigo de Twilio. No bloquea nada. */
-    private boolean telefonoVerificado;
 
     /** Solo al crear una cuenta: si se mando o no el correo de bienvenida. En las demas respuestas no aparece. */
     @JsonInclude(JsonInclude.Include.NON_NULL)

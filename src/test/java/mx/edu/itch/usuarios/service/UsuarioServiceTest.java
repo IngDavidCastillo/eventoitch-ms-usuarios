@@ -366,29 +366,4 @@ class UsuarioServiceTest {
 
         assertThat(r.getId()).isEqualTo(5L);
     }
-    // ---------- Demo de SMS ----------
-
-    @Test
-    void cambiarElTelefonoQuitaLaVerificacion() {
-        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
-        ana.setTelefono("7471234567");
-        ana.setTelefonoVerificado(true);
-        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
-        UsuarioRequestDTO d = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
-        d.setTelefono("7479999999");
-
-        assertThat(service.actualizar(15L, d, ANA).isTelefonoVerificado()).isFalse();
-    }
-
-    @Test
-    void siElTelefonoNoCambiaSigueVerificado() {
-        Usuario ana = usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO);
-        ana.setTelefono("7471234567");
-        ana.setTelefonoVerificado(true);
-        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(ana));
-        UsuarioRequestDTO d = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
-        d.setTelefono("7471234567");
-
-        assertThat(service.actualizar(15L, d, ANA).isTelefonoVerificado()).isTrue();
-    }
 }

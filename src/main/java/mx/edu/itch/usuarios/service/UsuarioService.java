@@ -174,14 +174,7 @@ public class UsuarioService {
 
         TipoUsuario tipoAnterior = usuario.getTipoUsuario();
         String emailAnterior = usuario.getEmail();
-        String telefonoAnterior = usuario.getTelefono();
         usuarioMapper.copiarDatos(dto, usuario);
-        // Demo de SMS: otro telefono hay que volver a confirmarlo
-        if (!java.util.Objects.equals(telefonoAnterior, usuario.getTelefono())) {
-            usuario.setTelefonoVerificado(false);
-            usuario.setTelefonoCodigoHash(null);
-            usuario.setTelefonoCodigoExpira(null);
-        }
         validarDocumentoSegunTipo(usuario);
         validarDuplicados(usuario, id);
 
