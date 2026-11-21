@@ -179,6 +179,8 @@ public class UsuarioService {
         // Demo de SMS: otro telefono hay que volver a confirmarlo
         if (!java.util.Objects.equals(telefonoAnterior, usuario.getTelefono())) {
             usuario.setTelefonoVerificado(false);
+            usuario.setTelefonoCodigoHash(null);
+            usuario.setTelefonoCodigoExpira(null);
         }
         validarDocumentoSegunTipo(usuario);
         validarDuplicados(usuario, id);
