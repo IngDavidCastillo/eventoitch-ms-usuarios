@@ -131,7 +131,7 @@ public class NotificacionClient {
                     SERVICIO);
             return;
         }
-        URI url = destino.get().getUri().resolve("/api/notificaciones");
+        URI url = destino.get().getUri().resolve("/api/v1/notificaciones");
         NotificacionRequestDTO solicitud = NotificacionRequestDTO.builder()
                 .usuarioId(usuarioId)
                 .titulo(titulo)
@@ -155,7 +155,7 @@ public class NotificacionClient {
             log.warn("Correo de bienvenida NO enviado (usuario {}): {} no esta registrado en Eureka", usuarioId, SERVICIO);
             return;
         }
-        URI url = destino.get().getUri().resolve("/api/notificaciones");
+        URI url = destino.get().getUri().resolve("/api/v1/notificaciones");
         NotificacionRequestDTO solicitud = NotificacionRequestDTO.builder()
                 .usuarioId(usuarioId)
                 .titulo("¡Bienvenido a EventoITCH!")
