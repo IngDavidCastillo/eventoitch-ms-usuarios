@@ -286,6 +286,20 @@ public class UsuarioService {
         }
     }
 
+    /**
+     * Marca una cuenta como SUPER ADMINISTRADOR. Solo la llama ms-autenticacion con la llave interna al arrancar
+     * (si todavia no hay ningun super administrador, designa al administrador de arranque).
+     */
+    @Transactional
+    public UsuarioResponseDTO marcarSuperAdministrador(Long id) {
+        Usuario usuario = obtener(id);
+        if (usuario.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
+            throw new ConflictoException("Solo un ADMINISTRADOR puede ser SUPER ADMINISTRADOR");
+        }
+        usuario.setSuperAdministrador(true);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
     /** No dejar al sistema sin ningun SUPER ADMINISTRADOR activo. */
     private void protegerUltimoSuperAdministrador(Usuario usuario) {
         if (usuario.isSuperAdministrador() && usuario.getEstado() == EstadoUsuario.ACTIVO

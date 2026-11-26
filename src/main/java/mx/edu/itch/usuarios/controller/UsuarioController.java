@@ -147,6 +147,12 @@ public class UsuarioController {
         return usuarioService.cambiarEstado(id, dto.getEstado(), solicitante);
     }
 
+    /** Solo la llave interna (ms-autenticacion al arrancar): designa al SUPER ADMINISTRADOR. */
+    @PatchMapping("/{id}/super-administrador")
+    public UsuarioResponseDTO marcarSuperAdministrador(@PathVariable Long id) {
+        return usuarioService.marcarSuperAdministrador(id);
+    }
+
     /**
      * ADMINISTRADOR o llave interna (compensacion del registro). Borrado logico:
      * el usuario pasa a INACTIVO (0) y no se borra la fila.
