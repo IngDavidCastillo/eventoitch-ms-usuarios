@@ -48,4 +48,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     // Para no dejar el sistema sin ningun ADMINISTRADOR activo
     long countByTipoUsuarioAndEstado(TipoUsuario tipoUsuario, EstadoUsuario estado);
+
+    /** Cuantos SUPER ADMINISTRADOR activos hay (para no quedarse sin ninguno). */
+    long countByEstadoAndSuperAdministradorTrue(EstadoUsuario estado);
 }

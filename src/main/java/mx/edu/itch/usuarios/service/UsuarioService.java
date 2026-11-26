@@ -61,10 +61,13 @@ public class UsuarioService {
      * manda el codigo de 6 digitos para confirmar el correo (contrato, seccion 7, "Verificacion del correo").
      */
     @Transactional
-    public UsuarioResponseDTO crear(UsuarioRequestDTO dto) {
+    public UsuarioResponseDTO crear(UsuarioRequestDTO dto, UsuarioAutenticado solicitante) {
         Usuario nuevo = usuarioMapper.toEntity(dto);
         validarDocumentoSegunTipo(nuevo);
         boolean verificado = Boolean.TRUE.equals(dto.getEmailVerificado());
+        // Solo el sistema (llave interna de ms-autenticacion, al arrancar) puede crear un super administrador
+        boolean marcarSuper = Boolean.TRUE.equals(dto.getSuperAdministrador())
+                && solicitante != null && solicitante.esInterno();
 
         Optional<Usuario> inactivo = buscarInactivo(nuevo);
         Usuario usuario;
@@ -77,6 +80,9 @@ public class UsuarioService {
             validarDuplicados(usuario, null);
         }
         usuario.setEstado(EstadoUsuario.ACTIVO);
+        if (marcarSuper) {
+            usuario.setSuperAdministrador(true);
+        }
 
         if (verificado) {
             usuario.setEmailVerificado(true);
@@ -165,8 +171,21 @@ public class UsuarioService {
         }
 
         Usuario usuario = obtener(id);
+        // Al super administrador solo lo modifica el super administrador (o el sistema con la llave interna)
+        if (usuario.isSuperAdministrador() && !solicitante.puedeGestionarAdministradores()) {
+            throw new SinPermisoException("Solo el super administrador puede modificar al super administrador");
+        }
+        if (usuario.isSuperAdministrador() && dto.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
+            throw new ConflictoException("El super administrador debe seguir siendo ADMINISTRADOR");
+        }
         if (dto.getTipoUsuario() != usuario.getTipoUsuario() && !solicitante.actuaComoAdministrador()) {
             throw new SinPermisoException("Solo un administrador puede cambiar el tipo de usuario");
+        }
+        // Crear o quitar administradores (ponerlos o quitarles el rol ADMINISTRADOR) es solo del super administrador
+        boolean cambiaAdministrador = (dto.getTipoUsuario() == TipoUsuario.ADMINISTRADOR)
+                != (usuario.getTipoUsuario() == TipoUsuario.ADMINISTRADOR);
+        if (cambiaAdministrador && !solicitante.puedeGestionarAdministradores()) {
+            throw new SinPermisoException("Solo el super administrador puede crear o quitar administradores");
         }
         if (dto.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
             protegerUltimoAdministrador(usuario, "quitarle el rol");
@@ -205,15 +224,20 @@ public class UsuarioService {
     }
 
     @Transactional
-    public UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado) {
-        return cambiarEstado(id, estado, true);
+    public UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado, UsuarioAutenticado solicitante) {
+        return cambiarEstado(id, estado, true, solicitante);
     }
 
     /** avisar=false cuando lo pide ms-autenticacion para compensar un registro que fallo (no es un cambio real). */
-    private UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado, boolean avisar) {
+    private UsuarioResponseDTO cambiarEstado(Long id, EstadoUsuario estado, boolean avisar, UsuarioAutenticado solicitante) {
         Usuario usuario = obtener(id);
+        // Activar o desactivar al super administrador solo lo puede el super administrador (o el sistema)
+        if (usuario.isSuperAdministrador() && (solicitante == null || !solicitante.puedeGestionarAdministradores())) {
+            throw new SinPermisoException("Solo el super administrador puede activar o desactivar al super administrador");
+        }
         if (estado == EstadoUsuario.INACTIVO) {
             protegerUltimoAdministrador(usuario, "desactivar");
+            protegerUltimoSuperAdministrador(usuario);
         }
         EstadoUsuario anterior = usuario.getEstado();
         usuario.setEstado(estado);
@@ -263,6 +287,28 @@ public class UsuarioService {
     }
 
     /**
+     * Marca una cuenta como SUPER ADMINISTRADOR. Solo la llama ms-autenticacion con la llave interna al arrancar
+     * (si todavia no hay ningun super administrador, designa al administrador de arranque).
+     */
+    @Transactional
+    public UsuarioResponseDTO marcarSuperAdministrador(Long id) {
+        Usuario usuario = obtener(id);
+        if (usuario.getTipoUsuario() != TipoUsuario.ADMINISTRADOR) {
+            throw new ConflictoException("Solo un ADMINISTRADOR puede ser SUPER ADMINISTRADOR");
+        }
+        usuario.setSuperAdministrador(true);
+        return usuarioMapper.toResponse(usuarioRepository.save(usuario));
+    }
+
+    /** No dejar al sistema sin ningun SUPER ADMINISTRADOR activo. */
+    private void protegerUltimoSuperAdministrador(Usuario usuario) {
+        if (usuario.isSuperAdministrador() && usuario.getEstado() == EstadoUsuario.ACTIVO
+                && usuarioRepository.countByEstadoAndSuperAdministradorTrue(EstadoUsuario.ACTIVO) <= 1) {
+            throw new ConflictoException("No se puede desactivar al ultimo SUPER ADMINISTRADOR activo");
+        }
+    }
+
+    /**
      * DELETE (ADMINISTRADOR o llave interna): borrado logico, la fila se queda y pasa a INACTIVO (0).
      * Si la persona se vuelve a registrar, crear() la reactiva.
      */
@@ -270,7 +316,7 @@ public class UsuarioService {
     public void desactivar(Long id, UsuarioAutenticado solicitante) {
         // Si lo pide ms-autenticacion con la llave interna es la compensacion de un registro fallido: no se avisa
         boolean avisar = solicitante == null || !solicitante.esInterno();
-        cambiarEstado(id, EstadoUsuario.INACTIVO, avisar);
+        cambiarEstado(id, EstadoUsuario.INACTIVO, avisar, solicitante);
     }
 
     private Usuario obtener(Long id) {

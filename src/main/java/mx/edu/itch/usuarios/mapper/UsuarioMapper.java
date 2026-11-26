@@ -45,6 +45,7 @@ public class UsuarioMapper {
         dto.setTipoUsuario(usuario.getTipoUsuario());
         dto.setEstado(usuario.getEstado());
         dto.setEmailVerificado(usuario.isEmailVerificado());
+        dto.setSuperAdministrador(usuario.isSuperAdministrador());
         return dto;
     }
 

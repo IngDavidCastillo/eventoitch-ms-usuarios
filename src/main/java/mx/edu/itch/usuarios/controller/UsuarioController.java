@@ -51,8 +51,9 @@ public class UsuarioController {
 
     /** ms-autenticacion (llave interna) o ADMINISTRADOR. */
     @PostMapping
-    public ResponseEntity<UsuarioResponseDTO> crear(@Valid @RequestBody UsuarioRequestDTO dto) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.crear(dto));
+    public ResponseEntity<UsuarioResponseDTO> crear(@Valid @RequestBody UsuarioRequestDTO dto,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.crear(dto, solicitante));
     }
 
     /** ADMINISTRADOR. Filtros opcionales: ?tipo=ESTUDIANTE&estado=ACTIVO */
@@ -141,8 +142,15 @@ public class UsuarioController {
 
     /** ADMINISTRADOR. Cuerpo: { "estado": "INACTIVO" } */
     @PatchMapping("/{id}/estado")
-    public UsuarioResponseDTO cambiarEstado(@PathVariable Long id, @Valid @RequestBody UsuarioEstadoRequestDTO dto) {
-        return usuarioService.cambiarEstado(id, dto.getEstado());
+    public UsuarioResponseDTO cambiarEstado(@PathVariable Long id, @Valid @RequestBody UsuarioEstadoRequestDTO dto,
+            @AuthenticationPrincipal UsuarioAutenticado solicitante) {
+        return usuarioService.cambiarEstado(id, dto.getEstado(), solicitante);
+    }
+
+    /** Solo la llave interna (ms-autenticacion al arrancar): designa al SUPER ADMINISTRADOR. */
+    @PatchMapping("/{id}/super-administrador")
+    public UsuarioResponseDTO marcarSuperAdministrador(@PathVariable Long id) {
+        return usuarioService.marcarSuperAdministrador(id);
     }
 
     /**
