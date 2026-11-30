@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Lo que se manda a POST /api/notificaciones de ms-notificaciones (servicio de una companera).
+ * Lo que se manda a POST /api/v1/notificaciones de ms-notificaciones (servicio de una companera).
  * Ademas del usuarioId se manda emailDestino con el correo ya resuelto.
  */
 @Getter

@@ -50,6 +50,7 @@ import mx.edu.itch.usuarios.repository.UsuarioRepository;
 class UsuarioServiceTest {
 
     static final UsuarioAutenticado ADMIN = new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR");
+    static final UsuarioAutenticado SUPER = new UsuarioAutenticado(5L, "ADMIN", "ADMINISTRADOR", false, true);
     static final UsuarioAutenticado ANA = new UsuarioAutenticado(15L, "20520123", "ESTUDIANTE");
 
     @Mock
@@ -75,6 +76,11 @@ class UsuarioServiceTest {
             }
             return u;
         });
+    }
+
+    // El registro lo hace ms-autenticacion con la llave interna; en las pruebas crear() usa ese contexto
+    private UsuarioResponseDTO crear(UsuarioRequestDTO d) {
+        return service.crear(d, UsuarioAutenticado.servicioInterno());
     }
 
     private UsuarioRequestDTO dto(TipoUsuario tipo, String numeroControl, String rfc, String email) {
@@ -109,7 +115,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
         when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
 
-        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+        UsuarioResponseDTO r = crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
 
         assertThat(r.getId()).isEqualTo(99L);
         assertThat(r.getEstado()).isEqualTo(EstadoUsuario.ACTIVO);
@@ -121,7 +127,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
         when(notificacionClient.disponible()).thenReturn(true);
 
-        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+        UsuarioResponseDTO r = crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
 
         assertThat(r.getAvisoCorreo())
                 .isEqualTo("Se pidio el correo de bienvenida para ana@ejemplo.test; puede tardar unos minutos en llegar")
@@ -133,21 +139,21 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
         when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
 
-        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+        UsuarioResponseDTO r = crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
 
         assertThat(r.getAvisoCorreo()).contains("no fue enviado");
     }
 
     @Test
     void estudianteSinNumeroDeControlEs400() {
-        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.ESTUDIANTE, null, null, "ana@ejemplo.test")))
+        assertThatThrownBy(() -> crear(dto(TipoUsuario.ESTUDIANTE, null, null, "ana@ejemplo.test")))
                 .isInstanceOf(ValidacionException.class)
                 .hasMessageContaining("numeroControl");
     }
 
     @Test
     void docenteSinRfcEs400() {
-        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.DOCENTE, null, null, "doc@ejemplo.test")))
+        assertThatThrownBy(() -> crear(dto(TipoUsuario.DOCENTE, null, null, "doc@ejemplo.test")))
                 .isInstanceOf(ValidacionException.class)
                 .hasMessageContaining("RFC");
     }
@@ -156,7 +162,7 @@ class UsuarioServiceTest {
     void invitadoNoExigeDocumento() {
         when(usuarioRepository.findByEmail("inv@ejemplo.test")).thenReturn(Optional.empty());
 
-        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.INVITADO, null, null, "inv@ejemplo.test"));
+        UsuarioResponseDTO r = crear(dto(TipoUsuario.INVITADO, null, null, "inv@ejemplo.test"));
 
         assertThat(r.getTipoUsuario()).isEqualTo(TipoUsuario.INVITADO);
     }
@@ -167,7 +173,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
         when(usuarioRepository.existsByEmail("ana@ejemplo.test")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test")))
+        assertThatThrownBy(() -> crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test")))
                 .isInstanceOf(ConflictoException.class)
                 .hasMessageContaining("email");
         verify(usuarioRepository, never()).save(any());
@@ -181,7 +187,7 @@ class UsuarioServiceTest {
 
         UsuarioRequestDTO nuevo = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
         nuevo.setTelefono("7470000000");
-        UsuarioResponseDTO r = service.crear(nuevo);
+        UsuarioResponseDTO r = crear(nuevo);
 
         assertThat(r.getId()).isEqualTo(15L); // mismo id, no se crea otra fila
         assertThat(r.getEstado()).isEqualTo(EstadoUsuario.ACTIVO);
@@ -224,7 +230,7 @@ class UsuarioServiceTest {
                 .thenReturn(List.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO),
                         usuario(15L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
 
-        service.actualizar(15L, dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN);
+        service.actualizar(15L, dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), SUPER);
 
         ArgumentCaptor<AlertaUsuarioEvent> alertas = ArgumentCaptor.forClass(AlertaUsuarioEvent.class);
         verify(eventos, times(2)).publishEvent(alertas.capture());
@@ -239,7 +245,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
         when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.cambiarEstado(5L, EstadoUsuario.INACTIVO))
+        assertThatThrownBy(() -> service.cambiarEstado(5L, EstadoUsuario.INACTIVO, ADMIN))
                 .isInstanceOf(ConflictoException.class)
                 .hasMessageContaining("ultimo ADMINISTRADOR");
     }
@@ -249,7 +255,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
         when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(2L);
 
-        assertThat(service.cambiarEstado(5L, EstadoUsuario.INACTIVO).getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
+        assertThat(service.cambiarEstado(5L, EstadoUsuario.INACTIVO, ADMIN).getEstado()).isEqualTo(EstadoUsuario.INACTIVO);
     }
 
     @Test
@@ -257,7 +263,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findById(5L)).thenReturn(Optional.of(usuario(5L, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)));
         when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(1L);
 
-        assertThatThrownBy(() -> service.actualizar(5L, dto(TipoUsuario.DOCENTE, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN))
+        assertThatThrownBy(() -> service.actualizar(5L, dto(TipoUsuario.DOCENTE, null, "TOBA800101AAA", "ana@ejemplo.test"), SUPER))
                 .isInstanceOf(ConflictoException.class);
     }
 
@@ -296,7 +302,7 @@ class UsuarioServiceTest {
         UsuarioRequestDTO d = dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test");
         d.setEmailVerificado(null); // asi llega del registro publico
 
-        UsuarioResponseDTO r = service.crear(d);
+        UsuarioResponseDTO r = crear(d);
 
         assertThat(r.isEmailVerificado()).isFalse();
         assertThat(r.getAvisoCorreo()).startsWith("Se pidio el codigo para confirmar el correo a ana@ejemplo.test");
@@ -312,7 +318,7 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByEmail("ana@ejemplo.test")).thenReturn(Optional.empty());
         when(usuarioRepository.findByNumeroControl("20520123")).thenReturn(Optional.empty());
 
-        UsuarioResponseDTO r = service.crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
+        UsuarioResponseDTO r = crear(dto(TipoUsuario.ESTUDIANTE, "20520123", null, "ana@ejemplo.test"));
 
         assertThat(r.isEmailVerificado()).isTrue();
         verify(eventos, never()).publishEvent(any(CodigoCorreoEvent.class));
@@ -365,5 +371,77 @@ class UsuarioServiceTest {
                 dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN_SIN_DOS_PASOS);
 
         assertThat(r.getId()).isEqualTo(5L);
+    }
+
+    // ---------- SUPER ADMINISTRADOR (26-nov-2026) ----------
+
+    private Usuario superAdmin(Long id) {
+        Usuario u = usuario(id, TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO);
+        u.setSuperAdministrador(true);
+        return u;
+    }
+
+    @Test
+    void unAdministradorNormalNoPuedeEditarAlSuperAdministrador() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(superAdmin(1L)));
+
+        assertThatThrownBy(() -> service.actualizar(1L,
+                dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "nuevo@ejemplo.test"), ADMIN))
+                .isInstanceOf(SinPermisoException.class)
+                .hasMessageContaining("super administrador");
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void unAdministradorNormalNoPuedeDesactivarAlSuperAdministrador() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(superAdmin(1L)));
+
+        assertThatThrownBy(() -> service.cambiarEstado(1L, EstadoUsuario.INACTIVO, ADMIN))
+                .isInstanceOf(SinPermisoException.class);
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void elSuperAdministradorSiPuedeEditarAlSuperAdministrador() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(superAdmin(1L)));
+
+        UsuarioResponseDTO r = service.actualizar(1L,
+                dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "nuevo@ejemplo.test"), SUPER);
+
+        assertThat(r.isSuperAdministrador()).isTrue();
+    }
+
+    @Test
+    void unAdministradorNormalNoPuedeCrearOtroAdministrador() {
+        when(usuarioRepository.findById(15L)).thenReturn(Optional.of(usuario(15L, TipoUsuario.ESTUDIANTE, EstadoUsuario.ACTIVO)));
+
+        assertThatThrownBy(() -> service.actualizar(15L,
+                dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "ana@ejemplo.test"), ADMIN))
+                .isInstanceOf(SinPermisoException.class)
+                .hasMessageContaining("crear o quitar administradores");
+    }
+
+    @Test
+    void noSePuedeDesactivarAlUltimoSuperAdministrador() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(superAdmin(1L)));
+        // Hay otros ADMINISTRADOR, pero es el unico SUPER ADMINISTRADOR
+        when(usuarioRepository.countByTipoUsuarioAndEstado(TipoUsuario.ADMINISTRADOR, EstadoUsuario.ACTIVO)).thenReturn(2L);
+        when(usuarioRepository.countByEstadoAndSuperAdministradorTrue(EstadoUsuario.ACTIVO)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.cambiarEstado(1L, EstadoUsuario.INACTIVO, SUPER))
+                .isInstanceOf(ConflictoException.class)
+                .hasMessageContaining("SUPER ADMINISTRADOR");
+    }
+
+    @Test
+    void soloLaLlaveInternaPuedeCrearUnSuperAdministrador() {
+        UsuarioRequestDTO d = dto(TipoUsuario.ADMINISTRADOR, null, "TOBA800101AAA", "root@ejemplo.test");
+        d.setSuperAdministrador(true);
+        // Desde la llave interna (ms-autenticacion al arrancar): si queda como super
+        assertThat(service.crear(d, UsuarioAutenticado.servicioInterno()).isSuperAdministrador()).isTrue();
+        // Desde un ADMINISTRADOR normal: se ignora
+        UsuarioRequestDTO d2 = dto(TipoUsuario.ADMINISTRADOR, null, "ROBA800101AAA", "otro@ejemplo.test");
+        d2.setSuperAdministrador(true);
+        assertThat(service.crear(d2, ADMIN).isSuperAdministrador()).isFalse();
     }
 }

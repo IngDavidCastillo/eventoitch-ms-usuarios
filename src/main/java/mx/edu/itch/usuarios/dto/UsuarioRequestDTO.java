@@ -53,4 +53,10 @@ public class UsuarioRequestDTO {
      * el correo ya verificado. Si no viene, queda sin verificar y se manda el codigo. En el PUT se ignora.
      */
     private Boolean emailVerificado;
+
+    /**
+     * Solo en POST y solo desde la llave interna (ms-autenticacion al arrancar): marca la cuenta como SUPER
+     * ADMINISTRADOR. Un ADMINISTRADOR normal no lo puede poner y en el PUT se ignora.
+     */
+    private Boolean superAdministrador;
 }

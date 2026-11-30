@@ -62,6 +62,15 @@ public class Usuario {
     @Column(name = "estado", nullable = false, columnDefinition = "TINYINT DEFAULT 1")
     private EstadoUsuario estado = EstadoUsuario.ACTIVO;
 
+    /**
+     * SUPER ADMINISTRADOR: el ADMINISTRADOR que se crea al arrancar (como el root de MySQL). Ningun otro
+     * administrador lo puede editar, desactivar, cambiar de rol ni tocarle la contrasena o el 2FA, y solo el
+     * puede crear o quitar administradores. Solo lo pone ms-autenticacion con la llave interna al arrancar.
+     * Las filas que ya existian quedan en 0.
+     */
+    @Column(name = "super_administrador", nullable = false, columnDefinition = "BIT(1) NOT NULL DEFAULT 0")
+    private boolean superAdministrador = false;
+
     @Column(name = "fecha_creacion", nullable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 

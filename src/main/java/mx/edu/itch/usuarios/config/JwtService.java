@@ -52,6 +52,9 @@ public class JwtService {
         }
         // dosPasos: la sesion entro con el codigo de la app (ms-autenticacion lo pone desde el 21-nov-2026)
         boolean conDosPasos = Boolean.TRUE.equals(claims.get("dosPasos", Boolean.class));
-        return new UsuarioAutenticado(usuarioId.longValue(), username, rol, dosPasos.pendiente(rol, conDosPasos));
+        // superAdmin: la cuenta es el SUPER ADMINISTRADOR (ms-autenticacion lo pone desde el 26-nov-2026)
+        boolean superAdmin = Boolean.TRUE.equals(claims.get("superAdmin", Boolean.class));
+        return new UsuarioAutenticado(usuarioId.longValue(), username, rol,
+                dosPasos.pendiente(rol, conDosPasos), superAdmin);
     }
 }

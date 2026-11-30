@@ -69,6 +69,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/usuarios").hasAnyRole(ADMIN, INTERNO)
                 // Cambiar estado: solo ADMINISTRADOR
                 .requestMatchers(HttpMethod.PATCH, "/api/v1/usuarios/*/estado").hasRole(ADMIN)
+                // Marcar SUPER ADMINISTRADOR: solo la llave interna (ms-autenticacion al arrancar)
+                .requestMatchers(HttpMethod.PATCH, "/api/v1/usuarios/*/super-administrador").hasRole(INTERNO)
                 // Desactivar (borrado logico): ADMINISTRADOR o llave interna (compensacion del registro)
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/usuarios/*").hasAnyRole(ADMIN, INTERNO)
                 // GET por id, lote, numero-control, PUT y subir/quitar foto: cualquier autenticado
