@@ -40,3 +40,6 @@ application-local.properties
 application-local.properties*
 *.env
 .env.*
+
+# La plantilla sin valores si se sube
+!.env.example
